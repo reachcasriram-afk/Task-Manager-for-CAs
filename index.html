@@ -2355,6 +2355,11 @@ const UI = {
     if (Store.mode === 'cloud' && (Cloud.offline || Cloud.err)) h += '<div class="banner warn">' + ic('alert', 'sm') + '<span>' + (Cloud.offline ? '<b>No connection to the online office.</b> Your changes are kept in this window and saved as soon as the connection returns — do not close it until then.' : '<b>Not saved online:</b> ' + E(Cloud.err) + '. Retrying automatically.') + '</span><span class="spacer"></span><button class="btn xs" data-act="cloud-retry">Retry now</button></div>';
     if (Cloud.admin && Cloud.histOk === 'missing') h += '<div class="banner warn">' + ic('alert', 'sm') + '<span><b>Version history is not switched on yet.</b> Run the updated setup script once in Supabase › SQL Editor — it keeps every earlier version so deleted or changed data can be brought back.</span><span class="spacer"></span><button class="btn xs primary" data-act="cloud-sql">Copy setup script</button><button class="btn xs" data-act="go" data-to="more/history">How</button></div>';
     if (Cloud.admin && Backup.due === U.today() && (Store.db.meta.lastBackup || '').slice(0, 10) !== U.today()) h += '<div class="banner warn">' + ic('drive', 'sm') + '<span><b>Today’s backup is not saved yet.</b> ' + (BackupDir.name ? 'The browser needs your permission to save into “' + E(BackupDir.name) + '” — click the button and choose “Allow”. If the browser also offers “Allow on every visit”, choose that and it will save by itself from then on.' : 'Choose a backup folder once (ideally inside OneDrive / Google Drive) and it is saved there every day.') + '</span><span class="spacer"></span><button class="btn xs primary" data-act="backup">Save today’s backup</button></div>';
+    // the firm's own copy: hard to miss once it is a week old (or was never taken)
+    else if ((Store.mode === 'real' || Cloud.admin) && !Store.readOnly && (Store.db.clients.length || Store.db.workflows.length)) {
+      const lb = Store.db.meta.lastBackup, age = lb ? U.diff(lb.slice(0, 10), U.today()) : null;
+      if (age === null || age >= (s.backupDays || 7)) h += '<div class="banner warn">' + ic('drive', 'sm') + '<span><b>' + (age === null ? 'No backup has been taken yet.' : 'No backup for ' + U.plural(age, 'day') + '.') + '</b> Your backup file is the copy of your data that stays with you' + (Store.mode === 'cloud' ? ' — even if the online office is ever unavailable, you can keep working from it' : '') + '. ' + (BackupDir.name ? '' : 'Choose a folder inside OneDrive / Google Drive and it is saved there every day.') + '</span><span class="spacer"></span><button class="btn xs primary" data-act="backup">Back up now</button></div>';
+    }
     if (Tabs.role === 'reader') h += '<div class="banner warn">' + ic('lock', 'sm') + '<span><b>Read-only tab.</b> ' + APP_NAME + ' is open for editing in another tab — this one shows the same data and refreshes when it is saved there.</span><span class="spacer"></span><button class="btn xs primary" data-act="tab-take">Edit in this tab</button></div>';
     else if (UI.otherTab && Tabs.role === 'solo') h += '<div class="banner warn">' + ic('alert', 'sm') + '<span>' + APP_NAME + ' is open in another tab. Use one tab at a time so changes are not overwritten.</span></div>';
     $('#banner').innerHTML = h;
@@ -3343,10 +3348,11 @@ const MoreViews = {
       const c = Cloud.cfg;
       return '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">' +
         card('users', 'Share the app with your staff', '<p class="small muted" style="margin-top:10px">Put your office online so staff can sign in from any computer or phone with their own email and password. Only people you add can sign in.</p>' + rights +
-          (c && c.url ? '<p class="small" style="margin-bottom:12px">This computer is connected to the online office <b>' + host(c) + '</b>.</p><div class="btn-group"><button class="btn primary" data-act="cloud-signin">' + ic('key', 'sm') + 'Sign in to the online office</button><button class="btn ghost" data-act="cloud-forget">Disconnect this computer</button></div>'
+          (c && c.url ? '<p class="small" style="margin-bottom:12px">This computer is connected to the online office <b>' + (c.svc ? E(c.firm || 'on the ' + APP_NAME + ' service') : host(c)) + '</b>.</p><div class="btn-group"><button class="btn primary" data-act="cloud-signin">' + ic('key', 'sm') + 'Sign in to the online office</button><button class="btn ghost" data-act="cloud-forget">Disconnect this computer</button></div>'
+            : Cloud.service ? '<div class="btn-group"><button class="btn primary" data-act="cloud-create">' + ic('plus', 'sm') + 'Create my online office (free)…</button><button class="btn" data-act="cloud-svc-signin">' + ic('key', 'sm') + 'Sign in to an existing office</button></div><p class="small muted" style="margin-top:10px">No Supabase account needed. <button class="link" data-act="cloud-setup">Use your own Supabase project instead</button></p>'
             : '<button class="btn primary" data-act="cloud-setup">' + ic('key', 'sm') + 'Set up the online office…</button>')) +
         card('lock', 'How your data stays private', li(['Everything is <b>encrypted on each device</b> (AES-256) before it goes online. The online database (Supabase, Mumbai region) stores only scrambled text — Supabase staff or a data breach cannot read client names, PANs or notes.', 'The office key is unlocked with each person’s own password; it is never sent anywhere.', 'You get a <b>Recovery Key</b> to write down. It is the only way back if you forget your admin password — keep it with your important papers.', 'Daily backups to your backup folder keep working on your computer.'])) +
-        card('info', 'What you need', li(['A free Supabase account (supabase.com) — about 10 minutes to set up; the setup guides you step by step.', 'For staff: this app on a web address (e.g. GitHub Pages). The app file holds no client data, only the sign-in screen.', 'Your current data on this computer is uploaded once and stays here as an offline copy.'])) + '</div>';
+        card('info', 'What you need', Cloud.service ? li(['Nothing to install and no account elsewhere — about 2 minutes.', 'Staff open this same web address on any computer or phone and sign in with the login you create for them.', 'Your current data on this computer is uploaded once and stays here as an offline copy.']) : li(['A free Supabase account (supabase.com) — about 10 minutes to set up; the setup guides you step by step.', 'For staff: this app on a web address (e.g. GitHub Pages). The app file holds no client data, only the sign-in screen.', 'Your current data on this computer is uploaded once and stays here as an offline copy.'])) + '</div>';
     }
     const me = Cloud.me;
     if (Cloud.staff) return '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">' +
@@ -3419,7 +3425,7 @@ const MoreViews = {
             : BackupDir.supported() ? '<span class="small" style="flex:1;min-width:150px">No backup folder chosen — backups go to <b>Downloads</b>.</span><button class="btn xs primary" data-act="backup-dir">Choose backup folder…</button>'
             : '<span class="small muted" style="flex:1">Saving into a chosen folder needs Microsoft Edge or Google Chrome — this browser downloads backups to Downloads.</span>') + '</div>' +
         '<button class="btn primary" data-act="backup">' + ic('download', 'sm') + (BackupDir.name ? 'Back up now to “' + E(BackupDir.name) + '”' : 'Back up now') + '</button></div>' +
-      '<div class="card card-pad"><div class="row">' + ic('upload', 'lg') + '<h3 style="flex:1">Restore</h3></div><p class="small muted" style="margin:10px 0 14px">Restore from a JSON backup made by this app. The file is validated and summarised first; you choose to replace or merge. A safety copy of the current data is saved first (to the backup folder, if chosen).</p><button class="btn" data-act="restore">' + ic('upload', 'sm') + 'Choose backup file…</button></div>' +
+      '<div class="card card-pad"><div class="row">' + ic('upload', 'lg') + '<h3 style="flex:1">Restore</h3></div><p class="small muted" style="margin:10px 0 14px">Restore from a JSON backup made by this app. The file is validated and summarised first; you choose to replace or merge. A safety copy of the current data is saved first (to the backup folder, if chosen).</p><div class="btn-group"><button class="btn" data-act="restore">' + ic('upload', 'sm') + 'Choose backup file…</button><button class="btn ghost" data-act="server-copy" title="The nightly copy of the online office kept by your provider — unlocked with the Recovery Key or the admin password">' + ic('shield', 'sm') + 'Open a server copy…</button></div></div>' +
       '<div class="card card-pad"><div class="row">' + ic('users', 'lg') + '<h3 style="flex:1">Import clients</h3></div><p class="small muted" style="margin:10px 0 14px">Bulk-add clients from Excel (.xlsx), CSV or pasted cells. Details are filled in automatically and you review every row before import.</p><div class="btn-group"><button class="btn" data-act="import-clients">' + ic('upload', 'sm') + 'Import Excel / CSV</button><button class="btn ghost" data-act="import-template">' + ic('download', 'sm') + 'Excel template</button></div></div>' +
       '<div class="card card-pad"><div class="row">' + ic('file', 'lg') + '<h3 style="flex:1">Exports (CSV / Excel)</h3></div><div class="btn-group" style="margin-top:12px">' + [['clients', 'Client master'], ['pending', 'Pending tasks'], ['completed', 'Completed / filing history'], ['notices', 'Notice register'], ['matrix', 'Compliance matrix'], ['log', 'Activity log']].map(([k, l]) => '<button class="btn sm" data-act="export" data-k="' + k + '">' + l + '</button>').join('') + '</div></div>' +
       (Store.mode === 'cloud' ? '' : '<div class="card card-pad" style="border-style:dashed"><div class="row">' + ic('play', 'lg') + '<h3 style="flex:1">Demo mode</h3>' + (Store.mode === 'demo' ? chip('Active', 'warn') : chip('Off', '')) + '</div><p class="small muted" style="margin:10px 0 14px">Fictional clients covering monthly and QRMP GST, ITR-only, tax audit, notices, overdue and waiting cases. Demo data is stored separately and never mixes with your real data.</p><div class="btn-group">' + (Store.mode === 'demo' ? '<button class="btn primary" data-act="demo-off">Back to my data</button><button class="btn" data-act="demo-reset">' + ic('recycle', 'sm') + 'Reset demo data</button>' : '<button class="btn" data-act="demo-on">' + ic('play', 'sm') + 'Open demo</button>') + '</div></div>') +
@@ -3643,10 +3649,11 @@ const CloudUi = {
     if (!await Modal.confirm('Create a new Recovery Key?', '<p>The old Recovery Key stops working. Use this if the old one may have been seen by someone else or was lost.</p>', { ok: 'Create new key' }) || !await Reauth.ask('Create a new Recovery Key')) return;
     try { CloudUi.showKey(await Cloud.newRecoveryKey(), 'Your new Recovery Key. The old one no longer works.'); } catch (x) { Toast.err(x.message); }
   },
-  setup() {
+  // svc: create the office on the shared service (no Supabase account); otherwise the firm's own Supabase project
+  setup(svc) {
     if (Store.mode !== 'real') return Toast.err('Switch back to your own data first (More › Backup & restore › Back to my data)');
-    const s = Store.db.settings, v = { url: '', key: '', name: s.caName || '', email: s.email || '' };
-    let step = 0;
+    const s = Store.db.settings, v = { url: '', key: '', name: s.caName || '', email: s.email || '', firm: s.firm || '' };
+    let step = svc ? 1 : 0;
     const li = a => '<ol class="small" style="padding-left:18px;line-height:1.8">' + a.map(x => '<li style="margin-bottom:6px">' + x + '</li>').join('') + '</ol>';
     const f = (n, l, type, hint, extra) => '<label class="field' + (n === 'url' || n === 'key' ? ' full' : '') + '"><span class="lbl">' + l + '</span><input class="input" name="' + n + '" type="' + (type || 'text') + '" value="' + E(v[n] || '') + '"' + (extra || '') + '>' + (hint ? '<span class="hint">' + hint + '</span>' : '') + '</label>';
     const draw = (h, msg) => {
@@ -3658,13 +3665,17 @@ const CloudUi = {
           'Open <b>Authentication</b> › <b>Sign In / Providers</b> › <b>Email</b>: turn <b>off “Confirm email”</b> and save. (You create every staff login yourself, so no confirmation emails are needed.)',
           'Open <b>Project Settings</b> › <b>API Keys</b> (or <b>Data API</b>): copy the <b>Project URL</b> and the <b>anon / publishable key</b> for the next step.']);
         foot.innerHTML = '<button type="button" class="btn" data-mact="cancel">Cancel</button><button type="submit" class="btn primary">I have done this — next</button>'; }
-      if (step === 1) { body.innerHTML = (msg ? '<div class="gate-msg err">' + E(msg) + '</div>' : '') + '<div class="form-grid">' + f('url', 'Project URL', 'url', '', ' placeholder="https://abcd1234.supabase.co"') + f('key', 'anon / publishable key', 'text', 'Safe to put in the app — it only lets people reach the sign-in; the data stays locked.', ' autocomplete="off"') +
+      if (step === 1 && svc) { body.innerHTML = (msg ? '<div class="gate-msg err">' + E(msg) + '</div>' : '') + '<p class="small muted" style="margin-bottom:12px">Your office goes online on the ' + E(APP_NAME) + ' service — no Supabase account needed. The data on this computer is encrypted here and uploaded; you become the admin and add your staff afterwards.</p><div class="form-grid">' +
+          '<label class="field full"><span class="lbl">Firm name</span><input class="input" name="firm" value="' + E(v.firm) + '"></label>' + f('name', 'Your name', 'text') + f('email', 'Your email (your login)', 'email') + f('pw', 'Your password', 'password', 'At least 10 characters. It unlocks the office data — nobody can reset it without your Recovery Key.', ' autocomplete="new-password"') + f('pw2', 'Repeat password', 'password', '', ' autocomplete="new-password"') + '</div>' +
+          '<label class="row small" style="gap:8px;align-items:flex-start;margin-top:12px;cursor:pointer"><input type="checkbox" name="terms" style="margin-top:3px"><span>I understand: the service is <b>free and provided as is</b>. My data is encrypted on my devices, so <b>nobody can recover it</b> without my password or my Recovery Key. I will keep the daily backup the app saves on my computer.</span></label>';
+        foot.innerHTML = '<button type="button" class="btn" data-mact="cancel">Cancel</button><button type="submit" class="btn primary">Create my online office</button>'; }
+      else if (step === 1) { body.innerHTML = (msg ? '<div class="gate-msg err">' + E(msg) + '</div>' : '') + '<div class="form-grid">' + f('url', 'Project URL', 'url', '', ' placeholder="https://abcd1234.supabase.co"') + f('key', 'anon / publishable key', 'text', 'Safe to put in the app — it only lets people reach the sign-in; the data stays locked.', ' autocomplete="off"') +
           f('name', 'Your name', 'text') + f('email', 'Your email (your login)', 'email') + f('pw', 'Your password', 'password', 'At least 10 characters. It unlocks the office data — nobody can reset it without your Recovery Key.', ' autocomplete="new-password"') + f('pw2', 'Repeat password', 'password', '', ' autocomplete="new-password"') + '</div>';
         foot.innerHTML = back + '<button type="submit" class="btn primary">Create the online office</button>'; }
       if (step === 3) { body.innerHTML = '<p>' + ic('clock', 'sm') + ' Encrypting and uploading your data — ' + Store.db.clients.length + ' clients, ' + Store.db.workflows.length + ' workflows, ' + Store.db.log.length + ' log entries…</p><p class="small muted" style="margin-top:8px" id="upProg">Starting…</p>' + (msg ? '<div class="gate-msg err" style="margin-top:12px">' + E(msg) + '</div>' : '');
         foot.innerHTML = msg ? '<button type="submit" class="btn primary">Try again</button>' : ''; }
       if (step === 4) { const db = Store.db; body.innerHTML = '<div class="gate-msg ok">' + ic('check', 'sm') + ' Your office is online — ' + db.clients.length + ' clients and ' + db.workflows.length + ' workflows uploaded, encrypted.</div>' + li(['Add your staff: <b>More › Online office › Add staff member</b>. Each gets a one-time password to send them.',
-          'Put this app on a web address (e.g. GitHub Pages) and send staff the <b>staff link</b> from that address.', 'Your offline copy stays on this computer. From now on this computer signs in to the online office.']);
+          svc ? 'Staff open this same web address and sign in with the email and one-time password you send them.' : 'Put this app on a web address (e.g. GitHub Pages) and send staff the <b>staff link</b> from that address.', 'Your offline copy stays on this computer. From now on this computer signs in to the online office.']);
         foot.innerHTML = '<button type="submit" class="btn primary">Done</button>'; }
     };
     const upload = async h => { step = 3; draw(h); const p = () => { const el = $('#upProg'); if (el) el.textContent = 'Uploaded ' + (Cloud._t.base.size) + ' records…'; };
@@ -3678,6 +3689,18 @@ const CloudUi = {
         if (step === 0) { step = 1; return draw(h); }
         if (step === 1) {
           const q = n => (h.el.querySelector('[name=' + n + ']') || {}).value || '';
+          if (svc) {
+            Object.assign(v, { firm: q('firm').trim(), name: q('name').trim(), email: q('email').trim().toLowerCase() });
+            if (!v.firm) return Toast.err('Enter the firm name'); if (!v.name) return Toast.err('Enter your name'); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) return Toast.err('Enter your email');
+            if (q('pw').length < 10) return Toast.err('Use a password of at least 10 characters'); if (q('pw') !== q('pw2')) return Toast.err('The two passwords do not match');
+            if (!h.el.querySelector('[name=terms]').checked) return Toast.err('Tick the box to accept the terms');
+            CloudUi.busy(h, 'Creating…');
+            let rk; try { rk = await Cloud.createOffice({ firm: v.firm, name: v.name, email: v.email, pw: q('pw') }); } catch (x) { CloudUi.busy(h); return draw(h, x.message); }
+            Store.mutate('Firm name', db => { db.settings.firm = v.firm; if (!db.settings.caName) db.settings.caName = v.name; if (!db.settings.email) db.settings.email = v.email; }, { undo: false, silent: true });
+            step = 2; h.el.querySelector('.modal-body').innerHTML = '<p>Office created. Your Recovery Key is shown next.</p>'; h.el.querySelector('.modal-foot').innerHTML = '';
+            while ((await CloudUi.showKey(rk, 'Your admin login is ready. This is the only way to open the office data if you ever forget your password.')) !== 'ok');
+            return upload(h);
+          }
           Object.assign(v, { url: q('url').trim(), key: q('key').trim(), name: q('name').trim(), email: q('email').trim().toLowerCase() });
           if (!/^https:\/\//.test(v.url) && !/^http:\/\/(127\.0\.0\.1|localhost)/.test(v.url)) return Toast.err('Paste the Project URL — it starts with https://');
           if (v.key.length < 20) return Toast.err('Paste the anon / publishable key');
@@ -4881,7 +4904,14 @@ const Notifs = {
 
 /* ========================== FIRST-RUN SETUP ================================= */
 const Setup = {
-  open() {
+  // the last step offers ways to fill the office: in a new online office also a backup / server copy, or the data this browser holds offline
+  async open() {
+    let local = null; if (Store.mode === 'cloud') { try { local = await Store.readCopy('real'); } catch (e) {} }
+    const cloud = Store.mode === 'cloud', localN = local && local.clients ? local.clients.filter(c => !c.deletedAt).length : 0;
+    const t = (k, icn, a, b) => '<button type="button" class="card more-tile" data-mact="' + k + '"><span class="mt-ic">' + ic(icn, 'lg') + '</span><span><b>' + a + '</b><br><span class="small muted">' + b + '</span></span></button>';
+    Setup.tiles = () => (localN ? t('local', 'monitor', 'Bring this computer’s data', localN + ' clients kept in this browser — encrypted and uploaded') : '') +
+      t('add', 'plus', 'Add first client', 'One short form') + t('import', 'upload', 'Import from Excel / CSV', 'Download the template, fill, import') +
+      t('restore', 'drive', 'Restore a backup file', 'A backup saved by this app (offline or online)') + (cloud ? t('server', 'shield', 'Open a server copy', 'Unlocked with your Recovery Key') : t('demo', 'play', 'Explore demo first', 'Fictional clients, separate storage'));
     const s = Store.db.settings, m = Store.db.meta, cur = U.fyOf(U.today());
     let step = 0;
     const steps = [
@@ -4889,7 +4919,7 @@ const Setup = {
       () => '<div class="form-grid"><label class="field"><span class="lbl">Current financial year</span><select class="select" name="fy">' + [-1, 0, 1].map(i => U.fyShift(cur, i)).map(y => '<option' + (y === s.fy ? ' selected' : '') + '>' + y + '</option>').join('') + '</select><span class="hint">Detected from today\'s date. Assessment year / tax year labels are derived automatically.</span></label>' +
         '<label class="field"><span class="lbl">Start tracking compliances due from</span><input class="input" type="date" name="trackFrom" value="' + E(m.trackFrom) + '"><span class="hint">Older periods are treated as already handled — no backlog of fake overdue items.</span></label></div>',
       () => '<div class="form-grid"><label class="field"><span class="lbl">Internal deadline buffer (days before statutory date)</span><input class="input" type="number" min="0" max="15" name="bufferDays" value="' + s.bufferDays + '"><span class="hint">E.g. GSTR-3B due on 20th → your target is the 17th. Fine-tune per compliance later.</span></label><label class="field"><span class="lbl">Follow up with clients after (days)</span><input class="input" type="number" min="1" max="30" name="followUpDays" value="' + s.followUpDays + '"></label></div>',
-      () => '<p style="margin-bottom:16px">Add your clients once. GST, ITR, TDS and annual workflows — with due dates — are generated from each profile.</p><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"><button type="button" class="card more-tile" data-mact="add"><span class="mt-ic">' + ic('plus', 'lg') + '</span><span><b>Add first client</b><br><span class="small muted">One short form</span></span></button><button type="button" class="card more-tile" data-mact="import"><span class="mt-ic">' + ic('upload', 'lg') + '</span><span><b>Import from CSV</b><br><span class="small muted">From Excel</span></span></button><button type="button" class="card more-tile" data-mact="demo"><span class="mt-ic">' + ic('play', 'lg') + '</span><span><b>Explore demo first</b><br><span class="small muted">Fictional clients, separate storage</span></span></button></div>'
+      () => '<p style="margin-bottom:16px">Add your clients once. GST, ITR, TDS and annual workflows — with due dates — are generated from each profile.</p><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">' + Setup.tiles() + '</div>'
     ];
     const titles = ['Your office', 'Financial year', 'Internal deadlines', 'Clients'];
     const draw = h => { h.el.querySelector('.modal-head h3').textContent = 'Welcome to ' + APP_NAME + ' · ' + titles[step]; h.el.querySelector('.modal-body').innerHTML = '<div class="wizard-steps">' + steps.map((x, i) => '<i class="' + (i <= step ? 'on' : '') + '"></i>').join('') + '</div>' + steps[step](); h.el.querySelector('.modal-foot').innerHTML = (step ? '<button type="button" class="btn ghost" data-mact="back" style="margin-right:auto">Back</button>' : '') + (step < 3 ? '<button type="submit" class="btn primary">Continue ' + ic('right', 'sm') + '</button>' : '<button type="button" class="btn" data-mact="finish">Go to dashboard</button>'); const f = h.el.querySelector('.modal-body input,.modal-body select'); if (f) f.focus(); };
@@ -4902,7 +4932,7 @@ const Setup = {
         if (a === 'back') { step--; return draw(h); }
         if (a === 'close') { finish(); return h.close(); }
         finish(); h.close();
-        if (a === 'add') ClientForm.open(); else if (a === 'import') Importer.open(); else if (a === 'demo') Demo.enable(); else Router.go('dashboard');
+        if (a === 'add') ClientForm.open(); else if (a === 'import') Importer.open(); else if (a === 'demo') Demo.enable(); else if (a === 'restore') Backup.pick(); else if (a === 'server') Backup.openServerCopy(); else if (a === 'local') Act['cloud-upload-local'](); else Router.go('dashboard');
       } });
   }
 };
@@ -4984,6 +5014,27 @@ const Backup = {
       catch (e) { if (e && e.name === 'AbortError') return; }
     }
     pickFile('.json,application/json', text => Backup.restore(text));
+  },
+  /* the provider's nightly server copy of the online office (copy kept off Supabase): unlock it with the
+     Recovery Key or the admin password, then restore it like any backup (replace or merge) */
+  openServerCopy() {
+    if (Cloud.staff) return Toast.err('Only the admin can restore backups.');
+    pickFile('.json,application/json', async text => {
+      let j; try { j = JSON.parse(text); } catch (e) { return Toast.err('This file is not valid JSON'); }
+      if (j && j.app === 'OfficeFlow' && j.kind !== 'server-copy') return Backup.restore(text); // an ordinary backup was picked
+      if (!j || j.kind !== 'server-copy' || !j.tables || !Array.isArray(j.tables.records)) return Toast.err('This is not an Office Flow server copy.');
+      const n = j.tables.records.filter(r => r.data).length, when = j.takenAt ? new Date(j.takenAt).toLocaleString('en-IN') : 'unknown';
+      const res = await Modal.open({ title: 'Open server copy', sub: (j.office && j.office.name ? E(j.office.name) + ' · ' : '') + 'Taken ' + E(when) + ' · ' + n + ' records',
+        body: '<p class="small muted" style="margin-bottom:10px">The copy is encrypted like the online office. Unlock it with the office <b>Recovery Key</b> (written down when the online office was set up) or the <b>admin’s password</b> at the time of the copy. It is unlocked on this computer only.</p><label class="field"><span class="lbl">Recovery Key or admin password</span><input class="input" type="password" name="sk" autocomplete="off" autofocus></label>',
+        foot: '<button type="button" class="btn" data-mact="cancel">Cancel</button><button type="submit" class="btn primary">Unlock</button>',
+        onSubmit: async h => { const i = h.el.querySelector('[name=sk]'), s = i.value.trim(); if (!s) return Toast.err('Enter the Recovery Key or the admin password'); CloudUi.busy(h, 'Unlocking…');
+          let out = null; try { out = await Cloud.openCopy(j, s); } catch (e) {}
+          if (out) return h.close(out);
+          CloudUi.busy(h); Toast.err('That does not unlock this copy. Check the Recovery Key or password and try again.'); i.value = ''; i.focus(); } });
+      if (!res || !res.db) return;
+      if (res.bad) Toast.err(res.bad + ' record(s) in the copy could not be read and are left out.');
+      return Backup.restore(JSON.stringify({ app: 'OfficeFlow', kind: 'backup', schema: 1, exportedAt: j.takenAt || new Date().toISOString(), mode: 'real', data: res.db }));
+    });
   },
   validate(obj) {
     const errors = [];
@@ -5861,6 +5912,8 @@ const Act = {
   'tab-take': () => Tabs.take(),
   // online office
   'cloud-setup': () => CloudUi.setup(),
+  'cloud-create': () => CloudUi.setup(true),
+  'cloud-svc-signin': () => { Cloud.useService(); Cloud.signInLocal(); },
   'cloud-signin': () => Cloud.signInLocal(),
   'cloud-forget': () => Modal.confirm('Disconnect this computer?', '<p>This computer stops signing in to the online office. The online office and its data are not changed; you can connect again with the staff link.</p>', { ok: 'Disconnect' }).then(ok => { if (ok) { Cloud.forget(); UI.render(); Toast.show('Disconnected from the online office'); } }),
   'cloud-link': () => U.copy(Cloud.staffLink()).then(ok => Toast.show(ok ? 'Staff link copied' : 'Copy failed')),
@@ -6002,6 +6055,7 @@ const Act = {
   'fy-current': () => setFY(U.fyOf(U.today())),
   backup: () => Backup.download(),
   restore: () => Cloud.staff ? Toast.err('Only the admin can restore backups.') : Backup.pick(),
+  'server-copy': () => Backup.openServerCopy(),
   'backup-dir': () => BackupDir.choose(),
   'backup-dir-forget': () => BackupDir.forget(),
   erase: async () => {
@@ -6138,15 +6192,30 @@ const CLOUD_SQL = `-- Sriram's Office Flow — online office database (Supabase)
 -- Run this ONCE: Supabase dashboard › SQL Editor › New query › paste everything › Run.
 -- It is safe to run again (it only adds what is missing and refreshes the functions).
 --
+-- One database can hold many offices (firms). Every row belongs to one office, and the access rules below
+-- let each person see and change only their own office's rows. An office that was set up before offices
+-- existed simply becomes the first office — nothing in its data changes.
+--
 -- What it stores: every client / workflow / setting as ENCRYPTED text. The encryption key never
--- leaves your devices, so Supabase (and anyone who gets into the database) sees only gibberish.
--- Logins and the access rules below decide who may read or change which kind of record.
+-- leaves the firm's devices, so Supabase (and anyone who gets into the database, including whoever runs
+-- it) sees only gibberish. Only the firm name is kept as plain text.
 
 create extension if not exists pgcrypto with schema extensions;
 
--- who belongs to the office
+-- the offices (firms) using this database
+create table if not exists public.offices (
+  id uuid primary key default gen_random_uuid(),
+  name text not null default '',
+  plan text not null default 'free',
+  active boolean not null default true,
+  created_by uuid,
+  terms_at timestamptz,            -- when the firm accepted the terms of use
+  created_at timestamptz not null default now()
+);
+-- who belongs to which office (one office per login)
 create table if not exists public.members (
   id uuid primary key references auth.users(id) on delete cascade,
+  office_id uuid references public.offices(id) on delete cascade,
   name text not null,
   email text not null,
   role text not null check (role in ('admin', 'staff')),
@@ -6155,47 +6224,48 @@ create table if not exists public.members (
   iwrap text, isalt text,   -- the office key, locked with a one-time code (new login / password reset)
   created_at timestamptz not null default now()
 );
--- the office key, locked with the admin's Recovery Key
-create table if not exists public.vault (
-  id int primary key default 1 check (id = 1),
-  rwrap text not null, rsalt text not null
-);
--- the data: one encrypted row per client, workflow, accountant, fee record and setting
-create table if not exists public.records (
-  id text primary key,
-  kind text not null,
-  data text not null,           -- encrypted; empty = permanently deleted
-  ver integer not null default 1,
-  by uuid,
-  at timestamptz not null default now()
-);
-create index if not exists records_at on public.records(at);
--- the activity log (who did what), encrypted
-create table if not exists public.logs (
-  n bigserial primary key,
-  data text not null,
-  by uuid default auth.uid(),
-  at timestamptz not null default now()
-);
+alter table public.members add column if not exists office_id uuid references public.offices(id) on delete cascade;
 
 create or replace function public.my_role() returns text language sql stable security definer set search_path = public as $$
   select role from public.members where id = auth.uid() and active
 $$;
+create or replace function public.my_office() returns uuid language sql stable security definer set search_path = public as $$
+  select office_id from public.members where id = auth.uid() and active
+$$;
 
--- version and author are stamped by the database, so two people can never overwrite each other unknowingly
-create or replace function public.stamp_record() returns trigger language plpgsql as $$
-begin
-  new.at := clock_timestamp(); new.by := auth.uid();
-  if tg_op = 'UPDATE' then new.ver := old.ver + 1; new.id := old.id; else new.ver := 1; end if;
-  return new;
-end $$;
-drop trigger if exists records_stamp on public.records;
-create trigger records_stamp before insert or update on public.records for each row execute function public.stamp_record();
-
+-- the office key, locked with the admin's Recovery Key (one per office)
+create table if not exists public.vault (
+  office_id uuid primary key references public.offices(id) on delete cascade,
+  rwrap text not null, rsalt text not null
+);
+alter table public.vault add column if not exists office_id uuid references public.offices(id) on delete cascade;
+alter table public.vault drop constraint if exists vault_id_check;
+-- the data: one encrypted row per client, workflow, accountant, fee record and setting
+create table if not exists public.records (
+  office_id uuid not null references public.offices(id) on delete cascade,
+  id text not null,
+  kind text not null,
+  data text not null,           -- encrypted; empty = permanently deleted
+  ver integer not null default 1,
+  by uuid,
+  at timestamptz not null default now(),
+  primary key (office_id, id)
+);
+alter table public.records add column if not exists office_id uuid references public.offices(id) on delete cascade;
+-- the activity log (who did what), encrypted
+create table if not exists public.logs (
+  n bigserial primary key,
+  office_id uuid references public.offices(id) on delete cascade,
+  data text not null,
+  by uuid default auth.uid(),
+  at timestamptz not null default now()
+);
+alter table public.logs add column if not exists office_id uuid references public.offices(id) on delete cascade;
 -- version history: every time a record is changed or deleted, the database itself keeps the earlier version
 -- (still encrypted). Nobody using the app can change or delete it — the admin can read it to bring data back.
 create table if not exists public.history (
   h bigserial primary key,
+  office_id uuid references public.offices(id) on delete cascade,
   id text not null,
   kind text not null,
   data text not null,              -- the earlier version, encrypted; empty = it was already deleted
@@ -6203,8 +6273,69 @@ create table if not exists public.history (
   by uuid, at timestamptz not null,                          -- who saved that version, and when
   gone_by uuid, gone_at timestamptz not null default now()  -- who replaced or deleted it, and when
 );
+alter table public.history add column if not exists office_id uuid references public.offices(id) on delete cascade;
+
+-- an office set up before offices existed becomes the first office (only ever needed once)
+do $$
+declare o uuid;
+begin
+  if exists (select 1 from public.members where office_id is null) or exists (select 1 from public.records where office_id is null)
+     or exists (select 1 from public.logs where office_id is null) or exists (select 1 from public.vault where office_id is null)
+     or exists (select 1 from public.history where office_id is null) then
+    if (select count(*) from public.offices) > 1 then raise exception 'Rows without an office were found while several offices exist. Nothing was changed.'; end if;
+    select id into o from public.offices limit 1;
+    if o is null then insert into public.offices(name, created_by) values ('', (select id from public.members where role = 'admin' order by created_at limit 1)) returning id into o; end if;
+    alter table public.records disable trigger user;   -- keep versions, authors and times exactly as they are
+    update public.members set office_id = o where office_id is null;
+    update public.vault set office_id = o where office_id is null;
+    update public.records set office_id = o where office_id is null;
+    update public.logs set office_id = o where office_id is null;
+    update public.history set office_id = o where office_id is null;
+    alter table public.records enable trigger user;
+  end if;
+end $$;
+alter table public.members alter column office_id set not null;
+alter table public.vault alter column office_id set not null;
+alter table public.records alter column office_id set not null;
+alter table public.logs alter column office_id set not null;
+alter table public.history alter column office_id set not null;
+-- new rows belong to the office of whoever adds them
+alter table public.members alter column office_id set default public.my_office();
+alter table public.records alter column office_id set default public.my_office();
+alter table public.logs alter column office_id set default public.my_office();
+-- keys per office (older single-office databases had one row with id 1)
+do $$
+declare c record;
+begin
+  for c in select conname from pg_constraint where conrelid = 'public.records'::regclass and contype = 'p' and array_length(conkey, 1) = 1 loop
+    execute format('alter table public.records drop constraint %I', c.conname);
+    alter table public.records add primary key (office_id, id);
+  end loop;
+  for c in select k.conname from pg_constraint k join pg_attribute a on a.attrelid = k.conrelid and a.attnum = k.conkey[1]
+           where k.conrelid = 'public.vault'::regclass and k.contype = 'p' and a.attname <> 'office_id' loop
+    execute format('alter table public.vault drop constraint %I', c.conname);
+    alter table public.vault add primary key (office_id);
+  end loop;
+end $$;
+drop index if exists public.records_at;
+create index if not exists records_office_at on public.records(office_id, at);
 create index if not exists history_id on public.history(id, ver);
 create index if not exists history_gone on public.history(gone_at);
+create index if not exists history_office on public.history(office_id, h);
+create index if not exists logs_office on public.logs(office_id, n);
+create index if not exists members_office on public.members(office_id);
+
+-- version, author and office are stamped by the database, so two people can never overwrite each other unknowingly
+create or replace function public.stamp_record() returns trigger language plpgsql as $$
+begin
+  new.at := clock_timestamp(); new.by := auth.uid();
+  if tg_op = 'UPDATE' then new.ver := old.ver + 1; new.id := old.id; new.office_id := old.office_id;
+  else new.ver := 1; new.office_id := public.my_office(); end if;
+  return new;
+end $$;
+drop trigger if exists records_stamp on public.records;
+create trigger records_stamp before insert or update on public.records for each row execute function public.stamp_record();
+
 -- ("by" is a reserved word inside PL/pgSQL, so the old row is read through jsonb instead of old.by)
 create or replace function public.keep_history() returns trigger language plpgsql security definer set search_path = public as $$
 declare o jsonb := to_jsonb(old); t timestamptz := clock_timestamp();
@@ -6213,13 +6344,14 @@ begin
     if old.data is not distinct from new.data then return null; end if;
     t := coalesce((to_jsonb(new) ->> 'at')::timestamptz, t);
   end if;
-  insert into public.history(id, kind, data, ver, by, at, gone_by, gone_at)
-  values (o ->> 'id', o ->> 'kind', o ->> 'data', (o ->> 'ver')::integer, (o ->> 'by')::uuid, coalesce((o ->> 'at')::timestamptz, now()), auth.uid(), t);
+  insert into public.history(office_id, id, kind, data, ver, by, at, gone_by, gone_at)
+  values ((o ->> 'office_id')::uuid, o ->> 'id', o ->> 'kind', o ->> 'data', (o ->> 'ver')::integer, (o ->> 'by')::uuid, coalesce((o ->> 'at')::timestamptz, now()), auth.uid(), t);
   return null;
 end $$;
 drop trigger if exists records_history on public.records;
 create trigger records_history after update or delete on public.records for each row execute function public.keep_history();
 
+alter table public.offices enable row level security;
 alter table public.members enable row level security;
 alter table public.vault enable row level security;
 alter table public.records enable row level security;
@@ -6234,52 +6366,78 @@ drop policy if exists log_add on public.logs;
 drop policy if exists mem_admin on public.members;
 drop policy if exists vault_admin on public.vault;
 drop policy if exists hist_read on public.history;
+drop policy if exists office_read on public.offices;
+drop policy if exists office_edit on public.offices;
 
--- staff never receive fee records; staff may add/update workflows and update clients (never blank them out); everything else is admin only
+-- everyone sees only their own office. Staff never receive fee records; staff may add/update workflows and
+-- update clients (never blank them out); everything else is admin only
 create policy rec_read on public.records for select to authenticated
-  using (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind <> 'fees'));
+  using (office_id = public.my_office() and (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind <> 'fees')));
 create policy rec_add on public.records for insert to authenticated
-  with check (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind = 'wf'));
+  with check (office_id = public.my_office() and (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind = 'wf')));
 create policy rec_edit on public.records for update to authenticated
-  using (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind in ('wf', 'client')))
-  with check (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind in ('wf', 'client') and data <> ''));
-create policy hist_read on public.history for select to authenticated using (public.my_role() = 'admin');
-create policy log_read on public.logs for select to authenticated using (public.my_role() is not null);
-create policy log_add on public.logs for insert to authenticated with check (public.my_role() is not null and by = auth.uid());
-create policy mem_admin on public.members for all to authenticated using (public.my_role() = 'admin') with check (public.my_role() = 'admin');
-create policy vault_admin on public.vault for all to authenticated using (public.my_role() = 'admin') with check (public.my_role() = 'admin');
+  using (office_id = public.my_office() and (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind in ('wf', 'client'))))
+  with check (office_id = public.my_office() and (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind in ('wf', 'client') and data <> '')));
+create policy hist_read on public.history for select to authenticated using (office_id = public.my_office() and public.my_role() = 'admin');
+create policy log_read on public.logs for select to authenticated using (office_id = public.my_office());
+create policy log_add on public.logs for insert to authenticated with check (office_id = public.my_office() and by = auth.uid());
+create policy mem_admin on public.members for all to authenticated using (office_id = public.my_office() and public.my_role() = 'admin') with check (office_id = public.my_office() and public.my_role() = 'admin');
+create policy vault_admin on public.vault for all to authenticated using (office_id = public.my_office() and public.my_role() = 'admin') with check (office_id = public.my_office() and public.my_role() = 'admin');
+create policy office_read on public.offices for select to authenticated using (id = public.my_office());
+create policy office_edit on public.offices for update to authenticated using (id = public.my_office() and public.my_role() = 'admin') with check (id = public.my_office());
 
--- names of everyone in the office (for "who did what")
+-- names of everyone in my office (for "who did what")
 create or replace function public.team() returns table(id uuid, name text, role text, active boolean)
 language sql stable security definer set search_path = public as $$
-  select m.id, m.name, m.role, m.active from public.members m where public.my_role() is not null order by m.name
+  select m.id, m.name, m.role, m.active from public.members m where m.office_id = public.my_office() order by m.name
 $$;
--- my own locked key
-create or replace function public.my_key() returns table(name text, role text, active boolean, kwrap text, ksalt text, iwrap text, isalt text)
+-- my own locked key, and my office
+drop function if exists public.my_key();
+create function public.my_key() returns table(name text, role text, active boolean, kwrap text, ksalt text, iwrap text, isalt text, office_id uuid, firm text)
 language sql stable security definer set search_path = public as $$
-  select m.name, m.role, m.active, m.kwrap, m.ksalt, m.iwrap, m.isalt from public.members m where m.id = auth.uid()
+  select m.name, m.role, m.active, m.kwrap, m.ksalt, m.iwrap, m.isalt, m.office_id, o.name from public.members m left join public.offices o on o.id = m.office_id where m.id = auth.uid()
 $$;
 create or replace function public.set_my_key(p_wrap text, p_salt text) returns void
 language sql security definer set search_path = public as $$
   update public.members set kwrap = p_wrap, ksalt = p_salt, iwrap = null, isalt = null where id = auth.uid() and active
 $$;
--- the very first login becomes the admin (only while the office has no members)
+-- a firm creates its own office: the login that creates it becomes its admin (one office per login)
+create or replace function public.create_office(p_firm text, p_name text, p_wrap text, p_salt text, p_rwrap text, p_rsalt text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare o uuid;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if exists (select 1 from public.members where id = auth.uid()) then raise exception 'This login already belongs to an office — sign in instead'; end if;
+  if coalesce(btrim(p_firm), '') = '' then raise exception 'Enter the firm name'; end if;
+  insert into public.offices(name, created_by, terms_at) values (left(btrim(p_firm), 200), auth.uid(), now()) returning id into o;
+  insert into public.members(id, office_id, name, email, role, kwrap, ksalt) values (auth.uid(), o, p_name, coalesce(auth.jwt() ->> 'email', ''), 'admin', p_wrap, p_salt);
+  insert into public.vault(office_id, rwrap, rsalt) values (o, p_rwrap, p_rsalt);
+  return o;
+end $$;
+-- a database of your own: the very first login becomes the admin (only while nobody belongs to any office)
 create or replace function public.claim_admin(p_name text, p_wrap text, p_salt text, p_rwrap text, p_rsalt text) returns boolean
 language plpgsql security definer set search_path = public as $$
+declare o uuid;
 begin
   if auth.uid() is null or exists (select 1 from public.members) then return false; end if;
-  insert into public.members(id, name, email, role, kwrap, ksalt) values (auth.uid(), p_name, coalesce(auth.jwt() ->> 'email', ''), 'admin', p_wrap, p_salt);
-  insert into public.vault(id, rwrap, rsalt) values (1, p_rwrap, p_rsalt) on conflict (id) do update set rwrap = excluded.rwrap, rsalt = excluded.rsalt;
+  insert into public.offices(name, created_by, terms_at) values ('', auth.uid(), now()) returning id into o;
+  insert into public.members(id, office_id, name, email, role, kwrap, ksalt) values (auth.uid(), o, p_name, coalesce(auth.jwt() ->> 'email', ''), 'admin', p_wrap, p_salt);
+  insert into public.vault(office_id, rwrap, rsalt) values (o, p_rwrap, p_rsalt);
   return true;
 end $$;
--- the admin sets a one-time password for an existing login (new staff whose email was used before, or a forgotten password)
+-- the admin sets a one-time password for a login of their own office (new staff, or a forgotten password).
+-- A login that belongs to another office can never be touched.
 create or replace function public.admin_reset(p_email text, p_password text) returns uuid
 language plpgsql security definer set search_path = public, extensions as $$
 declare uid uuid;
 begin
   if public.my_role() is distinct from 'admin' then raise exception 'Only the admin can reset a login'; end if;
-  update auth.users set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')), updated_at = now()
-    where lower(email) = lower(p_email) returning id into uid;
+  select id into uid from auth.users where lower(email) = lower(p_email);
+  if uid is null then return null; end if;
+  if exists (select 1 from public.members where id = uid and office_id is distinct from public.my_office()) then
+    raise exception 'This email is already used by another office. Use a different email address.';
+  end if;
+  update auth.users set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')), updated_at = now() where id = uid;
   return uid;
 end $$;
 
@@ -6289,13 +6447,13 @@ language plpgsql security definer set search_path = public as $$
 declare n integer;
 begin
   if public.my_role() is distinct from 'admin' then raise exception 'Only the admin can tidy the version history'; end if;
-  delete from public.history where gone_at < now() - make_interval(days => greatest(coalesce(p_days, 60), 60));
+  delete from public.history where office_id = public.my_office() and gone_at < now() - make_interval(days => greatest(coalesce(p_days, 60), 60));
   get diagnostics n = row_count;
   return n;
 end $$;
 
-revoke execute on function public.team(), public.my_key(), public.set_my_key(text, text), public.claim_admin(text, text, text, text, text), public.admin_reset(text, text), public.prune_history(integer) from public, anon;
-grant execute on function public.my_role(), public.team(), public.my_key(), public.set_my_key(text, text), public.claim_admin(text, text, text, text, text), public.admin_reset(text, text), public.prune_history(integer) to authenticated;
+revoke execute on function public.team(), public.my_key(), public.set_my_key(text, text), public.claim_admin(text, text, text, text, text), public.create_office(text, text, text, text, text, text), public.admin_reset(text, text), public.prune_history(integer) from public, anon;
+grant execute on function public.my_role(), public.my_office(), public.team(), public.my_key(), public.set_my_key(text, text), public.claim_admin(text, text, text, text, text), public.create_office(text, text, text, text, text, text), public.admin_reset(text, text), public.prune_history(integer) to authenticated;
 
 -- table access for signed-in users (newer Supabase projects no longer give this automatically).
 -- The access rules above still decide which rows each person may see or change; logged-out visitors get nothing.
@@ -6303,13 +6461,31 @@ grant usage on schema public to authenticated;
 grant select, insert, update on public.records to authenticated;
 grant select, insert on public.logs to authenticated;
 grant select, insert, update, delete on public.members, public.vault to authenticated;
+grant select on public.offices to authenticated;
+grant update (name) on public.offices to authenticated;
 grant usage, select on sequence public.logs_n_seq to authenticated;
 grant select on public.history to authenticated;
 -- nobody using the app may remove office data, the activity log or the version history (older projects granted this by default)
 revoke delete, truncate on public.records, public.logs, public.history from authenticated;
 revoke insert, update on public.history from authenticated;
 revoke update on public.logs from authenticated;
-revoke all on public.records, public.logs, public.members, public.vault, public.history from anon;
+revoke insert, delete, truncate on public.offices from authenticated;
+revoke all on public.offices, public.records, public.logs, public.members, public.vault, public.history from anon;
+
+-- for whoever runs the database: how many firms use it, and how much (no client data — counts only).
+-- Read it in Supabase › SQL Editor:  select * from public.office_usage order by last_change desc nulls last;
+create or replace view public.office_usage as
+  select o.id, o.name, o.plan, o.active, o.created_at,
+    (select count(*) from public.members m where m.office_id = o.id and m.active) as people,
+    (select count(*) from public.records r where r.office_id = o.id and r.data <> '') as records,
+    (select max(r.at) from public.records r where r.office_id = o.id) as last_change
+  from public.offices o;
+revoke all on public.office_usage from public, anon, authenticated;
+
+-- the nightly server copy (taken on the provider's computer with the project's secret key) may read the
+-- encrypted data, and nothing more. It never sees anything readable: the data stays encrypted in the copy.
+grant usage on schema public to service_role;
+grant select on public.offices, public.records, public.logs, public.members, public.vault, public.office_usage to service_role;
 `;
 const Cloud = (() => {
   const LS = 'of.cloud', ITER = 310000, POLL = 20000;
@@ -6349,7 +6525,26 @@ const Cloud = (() => {
       return j && okUrl(j.u) && j.k ? { url: cleanUrl(j.u), key: j.k, firm: j.f || '' } : null; } catch (e) { return null; }
   }
   const appUrl = () => location.href.split('#')[0];
-  const staffLink = () => cfg ? appUrl() + '#office=' + connCode(cfg) : '';
+  // on the shared service every firm signs in at the same address, so the plain app link is enough
+  const staffLink = () => cfg ? (cfg.svc ? appUrl() : appUrl() + '#office=' + connCode(cfg)) : '';
+
+  /* ---------- the shared online service: service.json next to the app names the database all firms use.
+     If the service ever moves (a new Supabase project), only that file changes; firms sign in at the new
+     address, or create their office again there from their backup. ---------- */
+  let service = null, moved = false;
+  async function loadService() {
+    if (!/^https?:$/.test(location.protocol)) return null;
+    try {
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null, tm = setTimeout(() => ctl && ctl.abort(), 5000);
+      const r = await fetch('service.json', { cache: 'no-store', signal: ctl ? ctl.signal : undefined }); clearTimeout(tm);
+      if (!r.ok) return null; const j = await r.json();
+      const url = cleanUrl(j && j.url), key = String((j && j.key) || '').trim();
+      if (!okUrl(url) || key.length < 20 || /PASTE|YOUR/i.test(url + key)) return null;
+      service = { url, key, name: String(j.name || '') };
+    } catch (e) { service = null; }
+    return service;
+  }
+  const useService = () => { cfg = Object.assign({}, cfg && cfg.email ? { email: cfg.email } : {}, { url: service.url, key: service.key, svc: true }); saveCfg(cfg); };
 
   /* ---------- server calls (Supabase REST, no library) ---------- */
   async function http(path, o = {}) {
@@ -6558,7 +6753,52 @@ const Cloud = (() => {
     if (o.msg) msg(o.msg, o.tone);
   }
   const fld = (n, l, type, extra) => '<label class="field"><span class="lbl">' + l + '</span><input class="input" name="' + n + '" type="' + (type || 'text') + '"' + (extra || '') + '></label>';
+  /* the shared service: a new visitor signs in, creates their office, works alone offline, or looks around */
+  const tile = (k, icn, t, s, primary) => '<button type="button" class="card more-tile" data-g="' + k + '" style="width:100%;text-align:left;margin-bottom:10px' + (primary ? ';border-color:var(--primary)' : '') + '"><span class="mt-ic">' + ic(icn, 'lg') + '</span><span><b>' + t + '</b><br><span class="small muted">' + s + '</span></span></button>';
+  function welcomeSvc(msgText) {
+    screen({ title: 'Welcome', sub: 'Workflow and compliance manager for CA offices — GST, Income Tax, TDS, notices.', msg: msgText,
+      body: tile('signin', 'key', 'Sign in to my office', 'Your office is already online — use your email and password', true) +
+        tile('create', 'plus', 'Create my office — free', 'For you and your staff, from any computer or phone. About 2 minutes.') +
+        tile('local', 'monitor', 'Just me, on this computer', 'No login. Data stays in this browser; you take backups.') +
+        tile('demo', 'play', 'Look around with sample data', 'Fictional clients — nothing is saved online'),
+      links: [['link', 'I have an office link from my admin']],
+      link: k => {
+        if (k === 'signin') { useService(); Store.lsSet('of.mode', 'cloud'); return login(); }
+        if (k === 'create') return createScreen();
+        if (k === 'local') return offlineHere();
+        if (k === 'demo') { Store.lsSet('of.demoStart', '1'); return offlineHere(); }
+        if (k === 'link') return connect();
+      } });
+  }
+  function createScreen(msgText) {
+    screen({ title: 'Create my office', sub: 'You become the admin. Add your staff afterwards — each gets their own login.', msg: msgText,
+      body: fld('firm', 'Firm name', 'text', ' autocomplete="organization" placeholder="e.g. A Sri Ram & Associates"') + fld('name', 'Your name', 'text', ' autocomplete="name"') + fld('email', 'Your email (your login)', 'email', ' autocomplete="username"') +
+        fld('pw', 'Choose a password (at least 10 characters)', 'password', ' autocomplete="new-password"') + fld('pw2', 'Repeat the password', 'password', ' autocomplete="new-password"') +
+        '<label class="row small" style="gap:8px;align-items:flex-start;margin:4px 0 12px;cursor:pointer"><input type="checkbox" name="terms" style="margin-top:3px"><span>I understand: the service is <b>free and provided as is</b>. My data is encrypted on my devices, so <b>nobody can recover it</b> without my password or my Recovery Key. I will keep the daily backup the app saves on my computer.</span></label>',
+      btn: 'Create my office', busy: 'Creating your office…',
+      submit: async (v, msg) => {
+        const firm = v('firm').trim(), name = v('name').trim(), email = v('email').trim().toLowerCase(), pw = v('pw');
+        if (!firm) throw new Error('Enter the firm name'); if (!name) throw new Error('Enter your name');
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email address');
+        if (pw.length < 10) throw new Error('Use a password of at least 10 characters'); if (pw !== v('pw2')) throw new Error('The two passwords do not match');
+        if (!gateEl().querySelector('[name=terms]').checked) throw new Error('Tick the box to accept the terms');
+        const rk = await createOffice({ firm, name, email, pw });
+        Store.lsSet('of.mode', 'cloud'); fresh = { firm, name, email };
+        keyScreen(rk);
+      },
+      links: [['back', 'Back']], link: k => { if (k === 'back') welcomeSvc(); } });
+  }
+  function keyScreen(rk) {
+    screen({ title: 'Your Recovery Key', sub: 'Write it down and keep it with your important papers.',
+      body: '<div class="rkey" style="margin-bottom:10px">' + E(rk) + '</div><p class="small muted" style="margin-bottom:12px">It is the <b>only</b> way back into your office if you forget your password — nobody else, not even the service, can open your data. It also unlocks a server copy of your office.</p>' +
+        '<button type="button" class="btn sm" data-g="copy" style="margin-bottom:12px">' + ic('copy', 'sm') + 'Copy</button>' +
+        '<label class="row small" style="gap:8px;margin-bottom:12px;cursor:pointer"><input type="checkbox" name="kept"> I have written down / saved the Recovery Key in a safe place</label>',
+      btn: 'Open my office', busy: 'Opening…',
+      submit: async () => { if (!gateEl().querySelector('[name=kept]').checked) throw new Error('Tick the box once the Recovery Key is safely written down'); await enter(); },
+      link: k => { if (k === 'copy') U.copy(rk).then(ok => Toast.show(ok ? 'Recovery Key copied — paste it somewhere safe' : 'Copy failed')); } });
+  }
   function welcome() {
+    if (service) return welcomeSvc();
     screen({ title: 'Welcome', sub: 'Is your office already online? Sign in with the office link your admin sent you. Otherwise use the app on this device only.',
       body: '<label class="field"><span class="lbl">Office link (from your admin)</span><textarea class="textarea" rows="3" name="link" placeholder="Paste the link here"></textarea></label>', btn: 'Continue to sign in',
       submit: async v => { const c = readConn(v('link')); if (!c) throw new Error('That does not look like an office link. Copy the whole link from the message and paste it here.'); cfg = Object.assign({}, cfg || {}, c); saveCfg(cfg); Store.lsSet('of.mode', 'cloud'); login(); },
@@ -6585,14 +6825,15 @@ const Cloud = (() => {
         if (st === 'newpw') return newPassword();
         if (st === 'recovery') return recovery(pw);
         sess = null;
-        throw new Error(st === 'none' ? 'This login is not part of the office. Ask the admin to add you.' : st === 'inactive' ? 'Your access has been switched off by the admin.' : 'Your office key does not match this password. Ask the admin to reset your login.');
+        throw new Error(st === 'none' ? (cfg.svc ? 'This login does not belong to an office yet. Ask your admin to add you — or create your office (New here? Create my office).' + (moved ? ' The service moved to a new address: if your office was not brought across, create it again and restore your latest backup or server copy.' : '') : 'This login is not part of the office. Ask the admin to add you.') : st === 'inactive' ? 'Your access has been switched off by the admin.' : 'Your office key does not match this password. Ask the admin to reset your login.');
       },
-      links: [['forgot', 'Forgot password?'], ['other', 'Use a different office link'], ['local', 'Work offline on this computer']],
-      link: (k, msg) => { if (k === 'forgot') msg('Ask your admin to reset your login (More › Online office › Reset). They will give you a one-time password; sign in with it and choose a new one. Admin: see the help in More › Online office on this computer, or the setup guide.', 'ok'); else if (k === 'other') connect(); else if (k === 'local') offlineHere(); } });
+      links: [['forgot', 'Forgot password?']].concat(service ? [['create', 'New here? Create my office'], ['start', 'Other ways to start']] : [['other', 'Use a different office link']], [['local', 'Work offline on this computer'], ['frombk', 'Online office not available? Work from your backup']]),
+      link: (k, msg) => { if (k === 'create') return createScreen(); if (k === 'start') return welcomeSvc(); if (k === 'frombk') { location.hash = '#/more/data'; offlineHere(); setTimeout(() => Toast.show('Working offline on this computer. Restore your latest backup file here (Restore › Choose backup file…).'), 800); return; } if (k === 'forgot') msg('Ask your admin to reset your login (More › Online office › Reset). They will give you a one-time password; sign in with it and choose a new one. Admin: see the help in More › Online office on this computer, or the setup guide.', 'ok'); else if (k === 'other') connect(); else if (k === 'local') offlineHere(); } });
   }
   async function unlock(pw) {
     const [k] = await rpc('my_key'); if (!k) return 'none'; if (!k.active) return 'inactive';
-    me = { id: sess.user.id, email: sess.user.email || cfg.email, name: k.name, role: k.role };
+    me = { id: sess.user.id, email: sess.user.email || cfg.email, name: k.name, role: k.role, office: k.office_id || null, firm: k.firm || '' };
+    if (k.firm && cfg.firm !== k.firm) { cfg.firm = k.firm; saveCfg(cfg); }
     let r = await unwrap(k.kwrap, k.ksalt, pw); if (r) { await useKey(r); return 'ok'; }
     if (k.iwrap) { r = await unwrap(k.iwrap, k.isalt, normCode(pw)); if (r) { await useKey(r); return 'newpw'; } }
     return k.role === 'admin' ? 'recovery' : 'nokey';
@@ -6612,6 +6853,12 @@ const Cloud = (() => {
   async function enter() {
     screen({ title: 'Opening your office…', sub: 'Downloading and decrypting the office data.' });
     const db = await loadOffice();
+    if (fresh && me && me.role === 'admin' && !db.clients.length) { // a brand-new office: start from what the firm typed in
+      Object.assign(db.settings, { firm: fresh.firm || db.settings.firm, caName: fresh.name || db.settings.caName, email: fresh.email || db.settings.email }); db.meta.setupDone = false;
+    }
+    fresh = null;
+    // the firm name the service shows (usage list) follows the office settings
+    if (me && me.role === 'admin' && me.office && db.settings.firm && db.settings.firm !== me.firm) { const nm = String(db.settings.firm).slice(0, 200); rest('offices?id=eq.' + me.office, { method: 'PATCH', body: { name: nm } }).then(() => { me.firm = nm; }).catch(() => {}); }
     hold = db; closeGate();
     if (gateDone) { const d = gateDone; gateDone = null; d(true); }
     if (me && me.role === 'admin') checkHistory().then(() => { if (typeof UI !== 'undefined' && Store.mode === 'cloud') UI.renderBanner();
@@ -6620,7 +6867,7 @@ const Cloud = (() => {
       if (histOk === true && keep && Store.lsGet('of.pruned', '') !== U.today()) prune(keep).catch(() => {});
     }); // tells the admin if the setup script needs running again
   }
-  let hold = null;
+  let hold = null, fresh = null;
   async function loadOffice() {
     base = new Map(); fees = new Map(); sentLogs = new Set(); myLogN = new Set(); lastAt = ''; lastLog = 0;
     try { (await rpc('team')).forEach(t => team.set(t.id, t.name)); } catch (e) {}
@@ -6665,7 +6912,8 @@ const Cloud = (() => {
     const r = rand(32), rk = makeCode(20, 4), w = await wrap(r, o.pw), rw = await wrap(r, normCode(rk));
     const ok = await rpc('claim_admin', { p_name: o.name, p_wrap: w.wrap, p_salt: w.salt, p_rwrap: rw.wrap, p_rsalt: rw.salt });
     if (!ok) throw new Error('This online office already has an admin. Ask them to add you, or use a new Supabase project.');
-    await useKey(r); me = { id: sess.user.id, email: o.email, name: o.name, role: 'admin' }; team.set(me.id, me.name);
+    await useKey(r); me = { id: sess.user.id, email: o.email, name: o.name, role: 'admin', office: null }; team.set(me.id, me.name);
+    try { const [k] = await rpc('my_key'); if (k) me.office = k.office_id || null; } catch (e) {}
     saveCfg(cfg);
     return rk;
   }
@@ -6702,7 +6950,30 @@ const Cloud = (() => {
   }
   const setActive = (id, on) => rest('members?id=eq.' + id, { method: 'PATCH', body: { active: !!on } });
   const removePerson = id => rest('members?id=eq.' + id, { method: 'DELETE' });
-  async function newRecoveryKey() { const rk = makeCode(20, 4), rw = await wrap(raw, normCode(rk)); await rest('vault', { method: 'POST', body: { id: 1, rwrap: rw.wrap, rsalt: rw.salt }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } }); return rk; }
+  async function newRecoveryKey() {
+    const rk = makeCode(20, 4), rw = await wrap(raw, normCode(rk));
+    const res = await rest('vault?' + (me && me.office ? 'office_id=eq.' + me.office : 'id=eq.1') + '&select=rsalt', { method: 'PATCH', body: { rwrap: rw.wrap, rsalt: rw.salt }, headers: { Prefer: 'return=representation' } });
+    if (!res || !res.length) throw new Error('The Recovery Key could not be saved. Run the latest setup script in Supabase › SQL Editor, then try again.');
+    return rk;
+  }
+  /* a firm creates its own office on the shared service (no Supabase account needed) */
+  async function createOffice(o) {
+    if (!service) throw new Error('The online service is not available from this copy of the app.');
+    cfg = { url: service.url, key: service.key, email: o.email, firm: o.firm, svc: true };
+    let j = null;
+    try { j = await authReq('signup', { email: o.email, password: o.pw }); } catch (e) { if (e.net) throw e; if (!/registered|exists/i.test(e.message)) throw new Error('Could not create your login: ' + e.message); }
+    if (!j || !j.access_token) {
+      try { j = await authReq('token?grant_type=password', { email: o.email, password: o.pw }); }
+      catch (e) { if (e.net) throw e; throw new Error('This email already has a login. Sign in instead — or use another email address.'); }
+    }
+    setSess(j);
+    if ((await rpc('my_key')).length) throw new Error('This email already belongs to an office. Use “Sign in” instead.');
+    const r = rand(32), rk = makeCode(20, 4), w = await wrap(r, o.pw), rw = await wrap(r, normCode(rk));
+    const office = await rpc('create_office', { p_firm: o.firm, p_name: o.name, p_wrap: w.wrap, p_salt: w.salt, p_rwrap: rw.wrap, p_rsalt: rw.salt });
+    await useKey(r); me = { id: sess.user.id, email: o.email, name: o.name, role: 'admin', office, firm: o.firm }; team.set(me.id, me.name);
+    authAt = Date.now(); saveCfg(cfg);
+    return rk;
+  }
 
   /* ---------- it is really you: the password again before anything that removes or overwrites data (valid 5 minutes) ---------- */
   let authAt = 0;
@@ -6776,13 +7047,39 @@ const Cloud = (() => {
     if (err) throw new Error(err);
   }
 
+  /* ---------- server copy: the nightly copy of the whole online office that the provider keeps (the
+     "nightly server copy" script). It is as encrypted as the office itself; the Recovery Key or an admin's
+     password unlocks it here, on this computer, and it becomes an ordinary backup. ---------- */
+  async function openCopy(j, secret) {
+    const t = (j && j.tables) || {};
+    let r = null, office;
+    for (const v of t.vault || []) { if (v.rwrap) r = await unwrap(v.rwrap, v.rsalt, normCode(secret)); if (r) { office = v.office_id; break; } }
+    if (!r) for (const m of (t.members || []).filter(x => x.role === 'admin' && x.kwrap)) { r = await unwrap(m.kwrap, m.ksalt, secret); if (r) { office = m.office_id; break; } }
+    if (!r) return null;
+    const mine = x => !office || !x.office_id || x.office_id === office; // a copy holding several offices: only the one that was unlocked
+    t.records = (t.records || []).filter(mine); t.logs = (t.logs || []).filter(mine);
+    const k = await crypto.subtle.importKey('raw', r, 'AES-GCM', false, ['decrypt']);
+    const open = async s => s ? JSON.parse(td.decode(await unseal(k, s.slice(3)))) : null;
+    let bad = 0; const objs = new Map(), log = [];
+    for (const x of t.records || []) { if (!x.data) continue; try { objs.set(x.id, { kind: x.kind, obj: await open(x.data) }); } catch (e) { bad++; } }
+    for (const x of t.logs || []) { try { const e = await open(x.data); if (e) log.push(e); } catch (e) {} }
+    log.sort((p, q) => (p.ts || '').localeCompare(q.ts || ''));
+    const db = assemble(objs, log, new Map()); delete db.mode;
+    return { db, bad };
+  }
+
   /* ---------- boot: decide whether this device signs in to the online office ---------- */
   function boot() {
-    return new Promise(res => {
+    return new Promise(async res => {
       gateDone = res;
+      await loadService();
+      // the service moved to a new database: this device follows it
+      if (service && cfg && cfg.url && !cfg.svc && cfg.url === service.url) { cfg.svc = true; saveCfg(cfg); } // an office already on the service's database
+      if (service && cfg && cfg.svc && cfg.url !== service.url) { moved = true; useService(); }
+      const movedMsg = 'The online service has moved to a new address. Sign in as usual. If your login is not found, create your office again and restore your latest backup or server copy.';
       const h = location.hash, m = h.match(/office=([A-Za-z0-9_-]+)/);
-      if (m) { const c = readConn(m[1]); history.replaceState(null, '', location.pathname + location.search + '#/dashboard'); if (c) { cfg = Object.assign({}, cfg || {}, c); saveCfg(cfg); Store.lsSet('of.mode', 'cloud'); return login('Office link saved on this device. Sign in with your email and password.', 'ok'); } }
-      if (Store.lsGet('of.mode', 'real') === 'cloud') return login();
+      if (m) { const c = readConn(m[1]); history.replaceState(null, '', location.pathname + location.search + '#/dashboard'); if (c) { cfg = Object.assign({}, cfg || {}, c, { svc: !!(service && c.url === service.url) }); saveCfg(cfg); Store.lsSet('of.mode', 'cloud'); return login('Office link saved on this device. Sign in with your email and password.', 'ok'); } }
+      if (Store.lsGet('of.mode', 'real') === 'cloud') return moved ? login(movedMsg, 'ok') : login();
       // a fresh device opening the hosted link without an office link: ask, instead of starting an empty office
       if (/^https?:/.test(location.protocol) && Store.mode === 'real' && !Store.db.meta.setupDone && !Store.db.clients.length) return welcome();
       gateDone = null; res(false);
@@ -6791,11 +7088,11 @@ const Cloud = (() => {
 
   return {
     SQL: CLOUD_SQL, boot, guard, push, pull, startPolling, statusText, signOut, setup, upload, members, addPerson, resetPerson, setActive, removePerson, newRecoveryKey, setPassword, staffLink, readConn, connCode, saveLocal,
-    verify, get recentAuth() { return Date.now() - authAt < 5 * 60000; }, checkHistory, get histOk() { return histOk; }, versions, curObj, isDeleted, linked, stateAt, rollback, prune, putIn: put,
+    verify, get recentAuth() { return Date.now() - authAt < 5 * 60000; }, checkHistory, get histOk() { return histOk; }, versions, curObj, isDeleted, linked, stateAt, rollback, prune, putIn: put, openCopy,
     take() { const d = hold; return d; }, keep(d) { hold = d; },
     uid: p => (p || 'W') + Date.now().toString(36).toUpperCase() + makeCode(3),
     keyId(k) { let a = 0x811c9dc5, b = 5381; for (let i = 0; i < k.length; i++) { const c = k.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = (Math.imul(b, 33) + c) >>> 0; } return 'WK' + a.toString(36).toUpperCase() + b.toString(36).toUpperCase(); },
-    get on() { return Store.mode === 'cloud' && !!me; }, get me() { return me; }, get cfg() { return cfg; },
+    get on() { return Store.mode === 'cloud' && !!me; }, get me() { return me; }, get cfg() { return cfg; }, get service() { return service; }, createOffice, useService, loadService,
     get staff() { return Store.mode === 'cloud' && !!me && me.role === 'staff'; }, get admin() { return Store.mode === 'cloud' && !!me && me.role === 'admin'; },
     get dirty() { return dirty || pushQueued; }, get err() { return err; }, get offline() { return offline; },
     who: id => team.get(id) || '',
@@ -6938,6 +7235,7 @@ async function boot() {
   $('#layer').innerHTML = '<div id="drawerRoot"></div><div id="modalRoot"></div><div id="popRoot"></div><div id="cmdRoot"></div>';
   try { await Store.init(); } catch (e) { document.body.innerHTML = '<p style="padding:30px;font-family:sans-serif">' + APP_NAME + ' could not open browser storage: ' + E(e.message) + '</p>'; return; }
   if (await Cloud.boot()) { await Store.load('cloud'); Cloud.startPolling(); } // online office: sign in, unlock and download first
+  else if (Store.lsGet('of.demoStart', '')) { Store.lsSet('of.demoStart', ''); await Store.switchMode('demo'); if (!Store.db.clients.length) await Demo.populate(); } // "Look around with sample data"
   await Tabs.init(); // read-only when another tab already writes
   window.addEventListener('unhandledrejection', ev => { if (ev.reason && ev.reason.ro) ev.preventDefault(); }); // refused in a read-only tab: the toast said so
   window.addEventListener('error', ev => { if (ev.error && ev.error.ro) ev.preventDefault(); });
@@ -6950,7 +7248,7 @@ async function boot() {
   Gen.run({ silent: true });
   rollFY();
   Router.apply();
-  if (!Store.db.meta.setupDone && Store.mode === 'real') { if (!Store.readOnly) Setup.open(); } else Brief.maybe();
+  if (!Store.db.meta.setupDone && (Store.mode === 'real' || Cloud.admin)) { if (!Store.readOnly) Setup.open(); } else Brief.maybe();
   if (Cloud.on) Toast.show('Signed in as ' + Cloud.me.name + (Cloud.staff ? ' (staff)' : ' (admin)'));
   // Day change: regenerate periods, refresh derived dates, show brief
   let day = U.today();
