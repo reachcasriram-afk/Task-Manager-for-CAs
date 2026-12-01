@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json"><!-- lets Chrome/Edge offer "Install" when served from the website (manifest.json + icons sit next to index.html) -->
+<meta name="theme-color" content="#4f46e5">
 <title>Sriram's Office Flow — CA Compliance Workflow</title>
 <meta name="description" content="Offline workflow and compliance manager for a solo Chartered Accountant: GST, Income Tax, TDS, notices.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234f46e5'/%3E%3Cstop offset='1' stop-color='%230d9488'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -699,7 +701,7 @@ const Store = (() => {
   function defaultSettings() {
     return {
       firm: '', caName: '', address: '', phone: '', email: '', fy: U.fyOf(U.today()),
-      bufferDays: 3, followUpDays: 3, escalateDays: 7, backupDays: 7, dateFmt: 'dmy', density: 'comfortable', waCode: '91', requireRef: false, emailVia: 'gmail', gmailUser: '',
+      bufferDays: 3, followUpDays: 3, escalateDays: 7, backupDays: 7, histKeep: 0, dateFmt: 'dmy', density: 'comfortable', waCode: '91', requireRef: false, emailVia: 'gmail', gmailUser: '',
       tplBuffer: {}, tplOff: {}, tplReq: {},
       automation: { autogen: true, followup: true, escalate: true, brief: true, backupRemind: true, roll: true },
       msg: defaultMessages()
@@ -833,7 +835,8 @@ const Store = (() => {
   function touch(keepUndo) { version++; idx = null; if (!keepUndo) undoStack = []; listeners.forEach(f => f('change', {})); }
   function nextId(kind) { if (kind === 'wf' && mode === 'cloud' && Cloud.staff) return Cloud.uid('W'); // staff never touch the shared counters
     const n =db.meta.counters[kind] = (db.meta.counters[kind] || 0) + 1; return kind === 'client' ? 'C' + U.pad(n).padStart(4, '0') : kind === 'acct' ? 'A' + String(n).padStart(3, '0') : 'W' + String(n).padStart(6, '0'); }
-  async function replaceAll(d, m) { if (api.readOnly) return mutate('Restore', () => {}); db = normalise(d); db.mode = m || mode; version++; idx = null; undoStack = []; await save(true); listeners.forEach(f => f('change', {})); }
+  async function replaceAll(d, m) { if (api.readOnly) return mutate('Restore', () => {});
+    if (mode === 'cloud' && Cloud.staff) { const e = new Error('Only the admin can replace the office data.'); e.ro = true; if (typeof Toast !== 'undefined') Toast.err(e.message); throw e; } db = normalise(d); db.mode = m || mode; version++; idx = null; undoStack = []; await save(true); listeners.forEach(f => f('change', {})); }
   async function switchMode(m) { await flush(); await load(m); listeners.forEach(f => f('change', {})); }
   const api = {
     readOnly: false,
@@ -2350,6 +2353,8 @@ const UI = {
     if (s.fy !== cur) h += '<div class="banner warn">' + ic('info', 'sm') + '<span>You are viewing <b>FY ' + s.fy + '</b>. Current financial year is FY ' + cur + '.</span><span class="spacer"></span><button class="btn xs" data-act="fy-current">Switch to FY ' + cur + '</button></div>';
     if (Store.saveError) h += '<div class="banner warn">' + ic('alert', 'sm') + '<span>Could not save to browser storage: ' + E(Store.saveError) + '. Take a backup now.</span></div>';
     if (Store.mode === 'cloud' && (Cloud.offline || Cloud.err)) h += '<div class="banner warn">' + ic('alert', 'sm') + '<span>' + (Cloud.offline ? '<b>No connection to the online office.</b> Your changes are kept in this window and saved as soon as the connection returns — do not close it until then.' : '<b>Not saved online:</b> ' + E(Cloud.err) + '. Retrying automatically.') + '</span><span class="spacer"></span><button class="btn xs" data-act="cloud-retry">Retry now</button></div>';
+    if (Cloud.admin && Cloud.histOk === 'missing') h += '<div class="banner warn">' + ic('alert', 'sm') + '<span><b>Version history is not switched on yet.</b> Run the updated setup script once in Supabase › SQL Editor — it keeps every earlier version so deleted or changed data can be brought back.</span><span class="spacer"></span><button class="btn xs primary" data-act="cloud-sql">Copy setup script</button><button class="btn xs" data-act="go" data-to="more/history">How</button></div>';
+    if (Cloud.admin && Backup.due === U.today() && (Store.db.meta.lastBackup || '').slice(0, 10) !== U.today()) h += '<div class="banner warn">' + ic('drive', 'sm') + '<span><b>Today’s backup is not saved yet.</b> ' + (BackupDir.name ? 'The browser needs your permission to save into “' + E(BackupDir.name) + '” — click the button and choose “Allow”. If the browser also offers “Allow on every visit”, choose that and it will save by itself from then on.' : 'Choose a backup folder once (ideally inside OneDrive / Google Drive) and it is saved there every day.') + '</span><span class="spacer"></span><button class="btn xs primary" data-act="backup">Save today’s backup</button></div>';
     if (Tabs.role === 'reader') h += '<div class="banner warn">' + ic('lock', 'sm') + '<span><b>Read-only tab.</b> ' + APP_NAME + ' is open for editing in another tab — this one shows the same data and refreshes when it is saved there.</span><span class="spacer"></span><button class="btn xs primary" data-act="tab-take">Edit in this tab</button></div>';
     else if (UI.otherTab && Tabs.role === 'solo') h += '<div class="banner warn">' + ic('alert', 'sm') + '<span>' + APP_NAME + ' is open in another tab. Use one tab at a time so changes are not overwritten.</span></div>';
     $('#banner').innerHTML = h;
@@ -3313,7 +3318,7 @@ Views.reports = {
 };
 
 /* ---------- MORE ---------- */
-const MORE_TITLES = { notices: 'Notices', rules: 'Compliance rules & due dates', templates: 'Templates & messages', automation: 'Automation rules', data: 'Backup, restore & data', bin: 'Recycle bin', log: 'Activity log', settings: 'Settings', help: 'Shortcuts & help', office: 'Online office & staff logins' };
+const MORE_TITLES = { notices: 'Notices', rules: 'Compliance rules & due dates', templates: 'Templates & messages', automation: 'Automation rules', data: 'Backup, restore & data', bin: 'Recycle bin', history: 'Version history', log: 'Activity log', settings: 'Settings', help: 'Shortcuts & help', office: 'Online office & staff logins' };
 const STAFF_MORE = ['notices', 'log', 'help', 'office']; // what a staff login may open under More
 function adminOnly(what) { return '<div class="card">' + empty('lock', what + ' — admin only', 'You are signed in with a staff login. The admin manages this.') + '</div>'; }
 Views.more = {
@@ -3324,7 +3329,7 @@ Views.more = {
     if (Cloud.staff) return '<div class="more-grid">' + [office, ['notices', 'shield', 'Notices', k.notices.length + ' open · GST & income-tax notice register'], ['log', 'activity', 'Activity log', 'Who did what, and when'], ['help', 'keyboard', 'Shortcuts & help', 'Keyboard shortcuts and how the app thinks']].map(([id, i, t, s]) => '<button class="card more-tile" data-act="go" data-to="more/' + id + '"><span class="mt-ic">' + ic(i, 'lg') + '</span><span><b style="font-size:15px">' + t + '</b><br><span class="small muted">' + E(s) + '</span></span></button>').join('') + '</div>';
     const tiles = [office,['notices', 'shield', 'Notices', k.notices.length + ' open · GST & income-tax notice register'], ['../accts', 'briefcase', 'Accountants', Ref.list().length + ' · clients referred for tax audit, ITR, GSTR-9C · fees'], ['rules', 'book', 'Compliance rules', 'Due-date master, extensions, legal references'], ['templates', 'template', 'Templates & messages', 'Workflow stages, internal buffers, reminder texts'],
       ['automation', 'zap', 'Automation', 'What the system does for you, and when'], ['data', 'drive', 'Backup & restore', 'JSON backup, restore, CSV exports, client import, demo'], ['settings', 'sliders', 'Settings', 'Office, compliance, reminders, appearance'],
-      ['log', 'activity', 'Activity log', 'Automatic audit trail of every change'], ['bin', 'recycle', 'Recycle bin', bin + ' item' + (bin === 1 ? '' : 's') + ' · restore deleted records'], ['help', 'keyboard', 'Shortcuts & help', 'Keyboard shortcuts and how the app thinks']];
+      ['log', 'activity', 'Activity log', 'Automatic audit trail of every change'], ['bin', 'recycle', 'Recycle bin', bin + ' item' + (bin === 1 ? '' : 's') + ' · restore deleted records'], ...(Store.mode === 'cloud' ? [['history', 'clock', 'Version history', 'Every earlier version · bring back anything, or roll back to a date']] : []), ['help', 'keyboard', 'Shortcuts & help', 'Keyboard shortcuts and how the app thinks']];
     return '<div class="more-grid">' + tiles.map(([id, i, t, s]) => '<button class="card more-tile" data-act="go" data-to="' + (id.startsWith('../') ? id.slice(3) : 'more/' + id) + '"><span class="mt-ic">' + ic(i, 'lg') + '</span><span><b style="font-size:15px">' + t + '</b><br><span class="small muted">' + E(s) + '</span></span></button>').join('') + '</div>';
   }
 };
@@ -3332,7 +3337,7 @@ const MoreViews = {
   office() {
     const card = (icn, t, body, extra) => '<div class="card card-pad"' + (extra || '') + '><div class="row">' + ic(icn, 'lg') + '<h3 style="flex:1">' + t + '</h3></div>' + body + '</div>';
     const li = a => '<ul class="small" style="padding-left:18px;line-height:1.75;margin:10px 0 14px">' + a.map(x => '<li>' + x + '</li>').join('') + '</ul>';
-    const rights = li(['<b>Staff</b> see every client’s pending work and update stages, data received, letters and ITR documentation; they can add tasks and notices and edit client details.', 'Only <b>you (admin)</b> add or delete clients, change rules, templates and settings, see accountants and fees, manage logins and take backups.', 'Every change records <b>who made it</b> (Activity log, task history).']);
+    const rights = li(['<b>Staff</b> see every client’s pending work and update stages, data received, letters and ITR documentation; they can add tasks and notices and edit client details.', 'Only <b>you (admin)</b> add or delete clients, change rules, templates and settings, see accountants and fees, manage logins, take and restore backups, erase data and use the version history — and the app asks for your password again before anything that removes or overwrites data.', 'Every change records <b>who made it</b> (Activity log, task history).']);
     const host = c => c && c.url ? E(c.url.replace(/^https?:\/\//, '')) : '';
     if (!Cloud.on) {
       const c = Cloud.cfg;
@@ -3410,7 +3415,7 @@ const MoreViews = {
       '<div class="card card-pad"><div class="row">' + ic('drive', 'lg') + '<h3 style="flex:1">Backup</h3>' + (lb ? chip(U.fmtStamp(lb), 'ok') : chip('Never', 'warn')) + '</div><p class="small muted" style="margin:10px 0 12px">' + (Store.mode === 'cloud' ? 'Your office data is online, encrypted. A backup keeps a readable copy of everything (fees included) on this computer — keep taking them.' : 'Your data lives only in this browser (' + Store.backend + '). Back up regularly to a safe folder or drive.') + '</p>' +
         (Store.mode === 'cloud' ? '' : '<p class="small" style="margin:-4px 0 12px">') + (Store.mode === 'cloud' ? '' : Persist.state === true ? '<span style="color:var(--ok)">' + ic('shield', 'sm') + ' Storage protected — the browser will not clear it to free up space.</span>' : Persist.state === false ? '<span style="color:var(--warn)">' + ic('alert', 'sm') + ' Storage not protected — the browser may clear it when the disk runs low.</span> <button class="btn xs" data-act="persist">Protect storage</button><span class="muted"> Clearing “cookies and site data” still erases it, so keep backups.</span>' : '<span class="muted">Storage protection is not available in this browser — keep regular backups.</span>') + '</p>' +
         '<div class="row wrap" style="gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);margin-bottom:12px">' + ic('drive', 'sm') +
-          (BackupDir.name ? '<span class="small" style="flex:1;min-width:110px">Backup folder: <b data-bdir>' + E(BackupDir.name) + '</b>' + (db.settings.automation.autoBackup !== false ? '<span class="muted"> · a backup is saved here automatically once a day (when the browser allows the folder — choose “Allow on every visit” when it asks)</span>' : '') + '</span><span class="btn-group"><button class="btn xs" data-act="backup-dir">Change</button><button class="btn xs ghost" data-act="backup-dir-forget">Remove</button></span>'
+          (BackupDir.name ? '<span class="small" style="flex:1;min-width:110px">Backup folder: <b data-bdir>' + E(BackupDir.name) + '</b>' + (db.settings.automation.autoBackup !== false ? '<span class="muted"> · a backup is saved here automatically once a day (when the browser allows the folder — choose “Allow on every visit” if it is offered; otherwise a reminder with a one-click button appears)</span>' : '') + '</span><span class="btn-group"><button class="btn xs" data-act="backup-dir">Change</button><button class="btn xs ghost" data-act="backup-dir-forget">Remove</button></span>'
             : BackupDir.supported() ? '<span class="small" style="flex:1;min-width:150px">No backup folder chosen — backups go to <b>Downloads</b>.</span><button class="btn xs primary" data-act="backup-dir">Choose backup folder…</button>'
             : '<span class="small muted" style="flex:1">Saving into a chosen folder needs Microsoft Edge or Google Chrome — this browser downloads backups to Downloads.</span>') + '</div>' +
         '<button class="btn primary" data-act="backup">' + ic('download', 'sm') + (BackupDir.name ? 'Back up now to “' + E(BackupDir.name) + '”' : 'Back up now') + '</button></div>' +
@@ -3425,6 +3430,30 @@ const MoreViews = {
     if (!cs.length && !ws.length) return '<div class="card">' + empty('recycle', 'Recycle bin is empty', 'Deleted clients and manual tasks come here first, so a single click can never destroy a record.') + '</div>';
     const row = (t, s, id, kind) => '<div class="row" style="padding:12px var(--pad);border-top:1px solid var(--border)"><div style="flex:1;min-width:0"><b>' + E(t) + '</b><div class="small muted">' + s + '</div></div><button class="btn sm" data-act="bin-restore" data-k="' + kind + '" data-id="' + id + '">' + ic('undo', 'sm') + 'Restore</button><button class="btn sm ghost" data-act="bin-purge" data-k="' + kind + '" data-id="' + id + '">Delete forever</button></div>';
     return '<div class="card">' + cs.map(c => row(c.name, 'Client · deleted ' + U.fmtStamp(c.deletedAt) + ' · ' + U.plural(Store.wfsOf(c.id).length, 'workflow') + ' kept with it', c.id, 'client')).join('') + ws.map(w => { const d = D.get(w); return row(d.c.name + ' · ' + d.title, d.label + ' · deleted ' + U.fmtStamp(w.deletedAt), w.id, 'wf'); }).join('') + '</div>';
+  },
+  history() {
+    if (Store.mode !== 'cloud') return '<div class="card">' + empty('clock', 'Version history is part of the online office', 'Once your office is online, the server keeps every earlier version of every record, and you can bring back anything from here.') + '</div>';
+    const st = HistUi.st;
+    if (!st) { setTimeout(() => HistUi.load(), 0); return '<div class="card card-pad small muted">Loading the version history…</div>'; }
+    if (st.err === 'missing') return '<div class="card card-pad"><div class="row">' + ic('alert', 'lg') + '<h3 style="flex:1">Switch on version history in Supabase</h3></div><p class="small" style="margin:10px 0 12px">Your online office was set up before version history existed. Run the setup script once more — it adds the history and changes nothing in your data:</p><ol class="small" style="padding-left:18px;line-height:1.8;margin-bottom:12px"><li>Copy the setup script.</li><li>Supabase › <b>SQL Editor</b> › <b>New query</b> › paste › <b>Run</b>.</li><li>Come back here and press Check again.</li></ol><div class="btn-group"><button class="btn primary" data-act="cloud-sql">' + ic('copy', 'sm') + 'Copy setup script</button><button class="btn" data-act="hist-refresh">Check again</button></div></div>';
+    if (st.err) return '<div class="card card-pad"><p class="small" style="color:var(--bad);margin-bottom:12px">' + E(st.err) + '</p><button class="btn" data-act="hist-refresh">Try again</button></div>';
+    const rows = st.rows.filter(r => r.obj && r.kind !== 'meta');
+    const seen = new Set(), gone = []; // the last content of each record that is deleted now
+    st.rows.forEach(r => { if (!r.obj || seen.has(r.id)) return; seen.add(r.id); if (['client', 'wf', 'acct'].includes(r.kind) && Cloud.isDeleted(r.id)) gone.push(r); });
+    const goneC = new Set(gone.filter(r => r.kind === 'client').map(r => r.obj.id)), goneList = gone.filter(r => !(r.kind === 'wf' && goneC.has(r.obj.clientId)));
+    const q = (st.q || '').toLowerCase(), list = rows.filter(r => !q || (HistUi.name(r) + ' ' + r.byName + ' ' + r.goneName).toLowerCase().includes(q));
+    const max = HistUi.local(new Date()), keep = +(Store.db.settings.histKeep || 0);
+    const line = (r, sub, btn) => '<div class="row" style="padding:12px var(--pad);border-top:1px solid var(--border);gap:12px"><div style="flex:1;min-width:0"><b>' + E(HistUi.name(r)) + '</b><div class="small muted">' + sub + '</div></div>' + btn + '</div>';
+    const btn = (r, l) => '<button class="btn sm" data-act="hist-restore" data-h="' + r.h + '">' + ic('undo', 'sm') + l + '</button>';
+    const who = (t, name) => E(HistUi.when(t)) + (name ? ' by ' + E(name) : '');
+    return '<p class="muted small" style="margin-bottom:14px">Every time a record is changed or deleted, the online office keeps the earlier version — encrypted, like everything else. Only the admin can see this page. Nobody can edit or delete these versions from the app; restoring simply saves an older version as the newest one, so every restore can be reversed too.</p>' +
+      '<div class="card card-pad" style="margin-bottom:16px"><div class="row">' + ic('clock', 'lg') + '<h3 style="flex:1">Roll back the whole office</h3></div><p class="small muted" style="margin:10px 0 12px">Puts every client, workflow and setting back to how it was at a chosen moment — e.g. just before a mistake. You see what will change before anything happens.</p><div class="row wrap" style="gap:10px;align-items:flex-end"><label class="field" style="width:240px"><span class="lbl">Go back to</span><input class="input" type="datetime-local" id="histAt" max="' + max + '"' + (keep ? ' min="' + HistUi.local(HistUi.floor()) + '"' : '') + '></label><button class="btn" data-act="hist-rollback">Preview roll-back…</button></div></div>' +
+      '<div class="card card-pad" style="margin-bottom:16px"><div class="row wrap" style="gap:12px">' + ic('drive', 'lg') + '<h3 style="flex:1">Keep earlier versions for</h3><div class="seg" role="group" aria-label="Keep earlier versions for">' + [[0, 'Forever'], [60, 'Last 2 months']].map(([k, l]) => '<button data-act="hist-keep" data-k="' + k + '" aria-pressed="' + (keep === k) + '">' + l + '</button>').join('') + '</div></div><p class="small muted" style="margin-top:10px">' + (keep ? 'Versions older than 2 months are removed for good once a day, when the admin opens the office. Restore and roll-back reach back 2 months.' : 'Every earlier version is kept. Choose <b>Last 2 months</b> to keep the online database small — versions older than that are then removed for good.') + ' Nothing from the last 2 months can ever be removed. The daily backups on your computer are not affected.</p></div>' +
+      (goneList.length ? '<div class="section-title">Deleted forever — can still be brought back (' + goneList.length + ')</div><div class="card" style="margin-bottom:16px">' + goneList.map(r => line(r, (r.kind === 'client' ? 'Client' : r.kind === 'acct' ? 'Accountant' : 'Workflow') + ' · deleted ' + who(r.gone_at, r.goneName) + (r.kind === 'client' ? ' · ' + U.plural(gone.filter(g => g.kind === 'wf' && g.obj.clientId === r.obj.id).length, 'workflow') + ' come back with it' : ''), btn(r, 'Bring back'))).join('') + '</div>' : '') +
+      '<div class="toolbar"><input id="histq" class="input sm" style="max-width:340px" placeholder="Filter by client, task or person…" value="' + E(st.q || '') + '" data-in="hist-q" aria-label="Filter versions"><span class="spacer"></span><span class="small muted">' + U.plural(list.length, 'earlier version') + (st.loading ? ' · loading…' : '') + '</span><button class="btn sm ghost" data-act="hist-refresh">' + ic('recycle', 'sm') + 'Refresh</button></div>' +
+      '<div class="card">' + (list.length ? list.slice(0, 300).map(r => { const d = HistUi.diff(r); return line(r, 'Version saved ' + who(r.at, r.byName) + ' · replaced ' + who(r.gone_at, r.goneName) + (d ? ' · ' + E(d) : ' · same as now'), d ? btn(r, Cloud.isDeleted(r.id) ? 'Bring back' : 'Restore this version') : ''); }).join('')
+        : empty('clock', q ? 'Nothing matches this filter' : 'No earlier versions yet', 'Versions appear here as soon as records are changed or deleted.')) + '</div>' +
+      (st.more ? '<div class="list-foot"><button class="btn sm" data-act="hist-more">Load older versions</button></div>' : '');
   },
   log() {
     const q = S.log.q.toLowerCase();
@@ -3465,6 +3494,93 @@ const MoreViews = {
 };
 
 
+/* Online office: before anything that removes or overwrites data, the signed-in person types their password again.
+   Once confirmed, it is not asked again for 5 minutes. The offline app (no logins) keeps its own confirmations. */
+const Reauth = {
+  ask(what) {
+    if (Store.mode !== 'cloud' || !Cloud.me || Cloud.recentAuth) return Promise.resolve(true);
+    return Modal.open({ title: 'Confirm it is you', sub: E(what),
+      body: '<p class="small muted" style="margin-bottom:10px">For safety, enter the password of <b>' + E(Cloud.me.email || Cloud.me.name || '') + '</b>. You will not be asked again for the next 5 minutes.</p><label class="field"><span class="lbl">Your password</span><input class="input" type="password" name="rp" autocomplete="current-password" autofocus></label>',
+      foot: '<button type="button" class="btn" data-mact="cancel">Cancel</button><button type="submit" class="btn primary">Confirm</button>',
+      onSubmit: async h => { const p = h.el.querySelector('[name=rp]').value; if (!p) return Toast.err('Enter your password'); CloudUi.busy(h, 'Checking…');
+        try { await Cloud.verify(p); h.close('ok'); } catch (x) { CloudUi.busy(h); Toast.err(x.message); const i = h.el.querySelector('[name=rp]'); i.value = ''; i.focus(); } } }).then(v => v === 'ok');
+  }
+};
+
+/* ===================== VERSION HISTORY (online office, admin only) ===================== */
+const HistUi = {
+  st: null, // { rows, more, err, loading, q }
+  local: n => n.getFullYear() + '-' + U.pad(n.getMonth() + 1) + '-' + U.pad(n.getDate()) + 'T' + U.pad(n.getHours()) + ':' + U.pad(n.getMinutes()), // for datetime-local inputs
+  floor() { const k = +(Store.db.settings.histKeep || 0); return k ? new Date(Date.now() - k * 864e5) : null; }, // the earliest moment still fully in the history
+  async keep(days) {
+    days = +days || 0; const cur = +(Store.db.settings.histKeep || 0); if (days === cur) return;
+    if (days) {
+      if (!await Modal.confirm('Keep only the last 2 months of versions?', '<p>Earlier versions older than <b>2 months</b> are removed from the online office <b>for good</b> — now, and then once a day. After that, Restore and Roll back can reach back only 2 months.</p><p class="small muted" style="margin-top:8px">Nothing from the last 2 months can ever be removed, even by mistake. The daily backups saved on your computer are not affected — keep those for anything older.</p>', { ok: 'Keep 2 months', danger: true })) return;
+      if (!await Reauth.ask('Change how long earlier versions are kept')) return;
+      let n; try { n = await Cloud.prune(days); } catch (e) { return Toast.err(e.message); }
+      Store.mutate('Version history period', db => { db.settings.histKeep = days; Log.add(db, { act: 'settings', text: 'Version history: keep the last 2 months (' + U.plural(n, 'older version') + ' removed)' }); }, { undo: false });
+      Toast.show('Keeping the last 2 months · ' + U.plural(n, 'older version') + ' removed');
+    } else {
+      Store.mutate('Version history period', db => { db.settings.histKeep = 0; Log.add(db, { act: 'settings', text: 'Version history: keep every earlier version' }); }, { undo: false });
+      Toast.show('Every earlier version is kept from now on');
+    }
+    await Store.flush(); HistUi.st = null; UI.render();
+  },
+  when(s) { const d = new Date(s); if (isNaN(d)) return ''; return U.fmt(d.getFullYear() + '-' + U.pad(d.getMonth() + 1) + '-' + U.pad(d.getDate())) + ' ' + U.pad(d.getHours()) + ':' + U.pad(d.getMinutes()); },
+  async load(more) {
+    const old = HistUi.st, st = HistUi.st = more && old ? old : { rows: [], more: false, q: (old || {}).q || '' };
+    st.loading = true; st.err = '';
+    try { const last = st.rows[st.rows.length - 1], r = await Cloud.versions({ before: more && last ? last.h : 0, limit: 150 }); st.rows = st.rows.concat(r); st.more = r.length === 150; }
+    catch (e) { st.err = Cloud.histOk === 'missing' ? 'missing' : e.message; }
+    st.loading = false; if (S.view === 'more' && S.sub === 'history') UI.render();
+  },
+  label(kind, id, obj) {
+    const cn = cid => ((Store.client(cid) || HistUi.oldClient(cid) || {}).name) || 'Client ' + cid;
+    if (!obj) return id;
+    if (kind === 'client') return obj.name || id;
+    if (kind === 'wf') { let p = ''; try { p = Periods.label(obj); } catch (e) { p = obj.period || ''; } return cn(obj.clientId) + ' · ' + (obj.title || (TPL[obj.tpl] || {}).name || 'Task') + (p ? ' · ' + p : ''); }
+    if (kind === 'acct') return 'Accountant · ' + (obj.name || id);
+    if (kind === 'fees') return 'Fees · ' + cn(id.slice(2));
+    return { settings: 'Office settings', rules: 'Due-date rules', meta: 'Office numbering & backup date' }[kind] || id;
+  },
+  oldClient(cid) { const r = HistUi.st && HistUi.st.rows.find(x => x.id === 'c:' + cid && x.obj); return r ? r.obj : null; },
+  name: r => HistUi.label(r.kind, r.id, r.obj),
+  diff(r) {
+    const cur = Cloud.curObj(r.id); if (!cur) return 'deleted now';
+    const ks = [...new Set(Object.keys(r.obj).concat(Object.keys(cur)))].filter(k => !['updatedAt', 'createdAt'].includes(k) && JSON.stringify(r.obj[k]) !== JSON.stringify(cur[k]));
+    return ks.length ? 'differs from now in: ' + ks.slice(0, 6).join(', ') + (ks.length > 6 ? '…' : '') : '';
+  },
+  cid: r => r.kind === 'client' ? r.obj.id : r.kind === 'wf' ? r.obj.clientId : r.kind === 'fees' ? r.id.slice(2) : undefined,
+  async restore(h) {
+    const r = HistUi.st && HistUi.st.rows.find(x => x.h === h); if (!r || !r.obj) return;
+    const nm = HistUi.name(r), del = Cloud.isDeleted(r.id);
+    if (!await Modal.confirm((del ? 'Bring back ' : 'Restore ') + nm + '?', '<p>' + (del ? 'It comes back as it was' : 'It goes back to the version saved') + ' on <b>' + E(HistUi.when(r.at)) + '</b>' + (r.byName ? ' by ' + E(r.byName) : '') + ', for everyone in the office.</p><p class="small muted" style="margin-top:8px">The current version stays in the history too, so this can be reversed the same way.' + (r.kind === 'client' && del ? ' Its workflows deleted with it come back as well.' : '') + '</p>', { ok: del ? 'Bring back' : 'Restore this version' })) return;
+    if (!await Reauth.ask('Restore from version history')) return;
+    try {
+      const extra = await Cloud.linked(r), order = { client: 0, acct: 1, fees: 2, wf: 3 };
+      const list = [r].concat(extra).sort((a, b) => (order[a.kind] == null ? 1 : order[a.kind]) - (order[b.kind] == null ? 1 : order[b.kind]));
+      Store.mutate('Restore version', db => { list.forEach(x => Cloud.putIn(db, x.kind, x.id, U.clone(x.obj)));
+        Log.add(db, { cid: HistUi.cid(r), act: 'restore', text: (del ? 'Brought back from version history: ' : 'Earlier version restored (' + HistUi.when(r.at) + '): ') + nm + (extra.length ? ' (with ' + U.plural(extra.length, 'linked record') + ')' : '') }); }, { undo: false });
+      Gen.run({ silent: true }); await Store.flush();
+      if (Cloud.err) throw new Error(Cloud.err);
+      Toast.show((del ? 'Brought back: ' : 'Restored: ') + nm); HistUi.load();
+    } catch (e) { Toast.err(e.message); }
+  },
+  async rollback() {
+    const v = ($('#histAt') || {}).value; if (!v) return Toast.err('Choose the date and time to go back to');
+    const t = new Date(v); if (isNaN(t) || t > new Date()) return Toast.err('Choose a moment in the past');
+    const fl = HistUi.floor(); if (fl && t < fl) return Toast.err('Version history keeps only the last 2 months — choose a moment after ' + HistUi.when(fl.toISOString()));
+    Toast.show('Working out how the office was at that moment…');
+    let st; try { st = await Cloud.stateAt(t.toISOString()); } catch (e) { return Toast.err(e.message); }
+    const label = HistUi.when(t.toISOString());
+    if (!st.changed && !st.back && !st.gone) return Toast.show('Nothing has changed since ' + label);
+    if (!await Modal.confirm('Roll back the office to ' + label + '?', '<p>The online office goes back to how it was at that moment, <b>for everyone</b>:</p><ul class="small" style="padding-left:18px;margin:8px 0;line-height:1.8"><li>Go back to an earlier version: <b>' + st.changed + '</b> records</li><li>Deleted since then, and come back: <b>' + st.back + '</b></li><li>Added since then, and removed: <b>' + st.gone + '</b></li></ul><p class="small muted">Afterwards the office has ' + st.clients + ' clients and ' + st.workflows + ' workflows. The activity log is kept. Everything replaced now stays in the version history, so the roll-back itself can be reversed the same way. A backup of the current data is saved on this computer first.</p>', { ok: 'Roll back', danger: true, size: 'wide' })) return;
+    if (!await Reauth.ask('Roll back the whole office')) return;
+    try { Backup.safety('rollback'); await Cloud.rollback(st, label); Gen.run({ silent: true }); await Store.flush(); HistUi.st = null; Router.go('dashboard'); Toast.show('Office rolled back to ' + label); }
+    catch (e) { Toast.err(e.message); }
+  }
+};
+
 /* ===================== ONLINE OFFICE — setup, people, passwords ===================== */
 const CloudUi = {
   people: null,
@@ -3494,17 +3610,18 @@ const CloudUi = {
   },
   async reset(id) {
     const m = CloudUi.person(id); if (!m) return;
-    if (!await Modal.confirm('Reset login of ' + m.name + '?', '<p>Their current password stops working. You get a new one-time password to send them; they choose a new password when they sign in with it.</p>', { ok: 'Reset login' })) return;
+    if (!await Modal.confirm('Reset login of ' + m.name + '?', '<p>Their current password stops working. You get a new one-time password to send them; they choose a new password when they sign in with it.</p>', { ok: 'Reset login' }) || !await Reauth.ask('Reset the login of ' + m.name)) return;
     try { const code = await Cloud.resetPerson(m); CloudUi.loadPeople(); CloudUi.showCode('New one-time password for ' + m.name, m.name, m.email, code); } catch (x) { Toast.err(x.message); }
   },
   async active(id) {
     const m = CloudUi.person(id); if (!m) return;
     if (m.active && !await Modal.confirm('Switch off ' + m.name + '?', '<p>' + E(m.name) + ' can no longer sign in or see any office data. You can switch the login on again later.</p>', { ok: 'Switch off', danger: true })) return;
+    if (!await Reauth.ask((m.active ? 'Switch off ' : 'Switch on ') + m.name)) return;
     try { await Cloud.setActive(id, !m.active); Toast.show(m.name + (m.active ? ' switched off' : ' switched on')); CloudUi.loadPeople(); } catch (x) { Toast.err(x.message); }
   },
   async remove(id) {
     const m = CloudUi.person(id); if (!m) return;
-    if (!await Modal.confirm('Remove ' + m.name + '?', '<p>' + E(m.name) + ' loses access to the office. Their past changes stay in the activity log. To give access again later, add them again.</p>', { ok: 'Remove', danger: true })) return;
+    if (!await Modal.confirm('Remove ' + m.name + '?', '<p>' + E(m.name) + ' loses access to the office. Their past changes stay in the activity log. To give access again later, add them again.</p>', { ok: 'Remove', danger: true }) || !await Reauth.ask('Remove ' + m.name)) return;
     try { await Cloud.removePerson(id); Toast.show(m.name + ' removed'); CloudUi.loadPeople(); } catch (x) { Toast.err(x.message); }
   },
   pw() {
@@ -3523,7 +3640,7 @@ const CloudUi = {
       onSubmit: h => { if (!h.el.querySelector('[name=kept]').checked) return Toast.err('Tick the box once the Recovery Key is safely written down'); h.close('ok'); } });
   },
   async rk() {
-    if (!await Modal.confirm('Create a new Recovery Key?', '<p>The old Recovery Key stops working. Use this if the old one may have been seen by someone else or was lost.</p>', { ok: 'Create new key' })) return;
+    if (!await Modal.confirm('Create a new Recovery Key?', '<p>The old Recovery Key stops working. Use this if the old one may have been seen by someone else or was lost.</p>', { ok: 'Create new key' }) || !await Reauth.ask('Create a new Recovery Key')) return;
     try { CloudUi.showKey(await Cloud.newRecoveryKey(), 'Your new Recovery Key. The old one no longer works.'); } catch (x) { Toast.err(x.message); }
   },
   setup() {
@@ -4828,12 +4945,14 @@ const Backup = {
     return where;
   },
   async download(silent) {
+    if (Cloud.staff) { if (!silent) Toast.err('Only the admin can take backups.'); return; }
     if (!BackupDir.name && BackupDir.supported() && !silent) { // first backup: offer to choose the folder
       const go = await Modal.confirm('Where should backups be saved?', '<p>Choose a folder once (e.g. <b>D:\\Office Backups</b> or a OneDrive / Google Drive folder) and every backup is saved there automatically.</p><p class="small muted" style="margin-top:8px">Cancel to download this backup to your Downloads folder instead.</p>', { ok: 'Choose folder…', cancel: 'Just download' });
       if (go) await BackupDir.choose();
     }
     const name = Backup.fileName(), where = await Backup.save(name, silent);
     Store.mutate('Backup', db => { db.meta.lastBackup = U.stamp(); Log.add(db, { act: 'backup', text: 'Backup ' + (where ? 'saved to folder “' + where + '”' : 'downloaded') + ' (' + db.clients.length + ' clients, ' + db.workflows.length + ' workflows)' }); }, { undo: false });
+    Backup.due = ''; if (Store.mode === 'cloud') UI.renderBanner();
     if (!silent) Toast.show(where ? 'Backup saved in “' + where + '” as ' + name : 'Backup downloaded — keep it somewhere safe');
   },
   safety(tag) { return Backup.save(Backup.fileName('before_' + tag + '_'), true); },
@@ -4844,17 +4963,21 @@ const Backup = {
     if (Backup._autoDay === t || Store.readOnly || !(Store.mode === 'real' || Cloud.admin) ||db.settings.automation.autoBackup === false || !BackupDir.supported() || !(db.clients.length || db.workflows.length)) return null;
     Backup._autoDay = t;
     if ((db.meta.lastBackup || '').slice(0, 10) === t) return null;
+    // online office: if the browser does not let it save on its own, the admin gets a one-click reminder (banner)
+    const missed = () => { Backup.due = t; if (Store.mode === 'cloud') UI.renderBanner(); return null; };
     try {
-      const h = await BackupDir.get(); if (!h || (await h.queryPermission({ mode: 'readwrite' })) !== 'granted') return null;
+      const h = await BackupDir.get(); if (!h || (await h.queryPermission({ mode: 'readwrite' })) !== 'granted') return missed();
       const pre = 'Sriram_Office_Flow_Backup_auto_', name = Backup.fileName('auto_'), where = await BackupDir.write(name, JSON.stringify(Backup.payload(), null, 1));
-      if (!where) return null;
+      if (!where) return missed();
       Store.mutate('Automatic backup', d => { d.meta.lastBackup = U.stamp(); Log.add(d, { act: 'backup', text: 'Automatic daily backup saved to folder “' + where + '” (' + d.clients.length + ' clients, ' + d.workflows.length + ' workflows)' }); }, { undo: false, silent: true });
       const old = U.addDays(t, -30);
       for await (const [n, e] of h.entries()) { const m = e.kind === 'file' && n.startsWith(pre) && n.slice(pre.length, pre.length + 10); if (m && U.isDate(m) && m < old) await h.removeEntry(n).catch(() => {}); }
+      Backup.due = ''; if (Store.mode === 'cloud') UI.renderBanner();
       return where;
-    } catch (e) { return null; }
+    } catch (e) { return missed(); }
   },
   async pick() {
+    if (Cloud.staff) return Toast.err('Only the admin can restore backups.');
     const h = await BackupDir.get();
     if (h && typeof window.showOpenFilePicker === 'function') { // open the picker in the backup folder
       try { const [fh] = await window.showOpenFilePicker({ startIn: h, types: [{ description: 'Backup', accept: { 'application/json': ['.json'] } }] }); return Backup.restore(await (await fh.getFile()).text()); }
@@ -4877,6 +5000,7 @@ const Backup = {
     return { ok: !errors.length, errors, d, orphan, meta: obj.exportedAt ? { exportedAt: obj.exportedAt, mode: obj.mode } : {} };
   },
   async restore(text) {
+    if (Cloud.staff) return Toast.err('Only the admin can restore backups.');
     let obj; try { obj = JSON.parse(text); } catch (e) { return Toast.err('This file is not valid JSON'); }
     const v = Backup.validate(obj);
     if (!v.ok) return Modal.open({ title: 'Cannot restore this file', body: '<p>The file failed validation — nothing was changed.</p><ul class="small" style="padding-left:18px;margin-top:8px">' + v.errors.map(e => '<li>' + E(e) + '</li>').join('') + '</ul>', foot: '<button type="submit" class="btn">OK</button>' });
@@ -4884,6 +5008,7 @@ const Backup = {
     const body = '<div class="card card-pad" style="box-shadow:none"><dl class="kv"><dt>Exported</dt><dd>' + E(v.meta.exportedAt ? new Date(v.meta.exportedAt).toLocaleString('en-IN') : 'unknown') + '</dd><dt>Data set</dt><dd>' + E(v.meta.mode === 'demo' ? 'Demo data' : 'Real data') + '</dd><dt>Clients</dt><dd>' + d.clients.length + '</dd><dt>Workflows</dt><dd>' + d.workflows.length + ' (' + open + ' open)</dd><dt>Activity log</dt><dd>' + ((d.log || []).length) + ' entries</dd><dt>Firm</dt><dd>' + E((d.settings || {}).firm || '—') + '</dd></dl>' + (v.orphan ? '<p class="small" style="color:var(--warn);margin-top:8px">' + v.orphan + ' workflow(s) reference missing clients and will stay hidden.</p>' : '') + '</div>' +
       '<p style="margin-top:14px"><b>Replace</b> overwrites everything currently in ' + (Store.mode === 'demo' ? 'demo mode' : Store.mode === 'cloud' ? '<b>the online office, for everyone</b>' : 'this browser') + ' (a safety backup downloads first). <b>Merge</b> adds records that are missing and keeps the newer version of records that exist in both.</p>';
     const a = await Modal.open({ title: 'Restore backup', body, size: 'wide', foot: '<button type="button" class="btn" data-mact="cancel">Cancel</button><button type="button" class="btn" data-mact="merge">Merge</button><button type="button" class="btn danger" data-mact="replace">Replace current data</button>' });
+    if ((a === 'replace' || a === 'merge') && !await Reauth.ask(a === 'replace' ? 'Replace the office data with this backup' : 'Merge this backup into the office data')) return;
     if (a === 'replace') {
       if (Store.db.clients.length || Store.db.workflows.length) Backup.safety('restore');
       const nd = Store.normalise(U.clone(d)); nd.meta.setupDone = true;
@@ -5752,12 +5877,19 @@ const Act = {
     const src = await Store.readCopy('real');
     if (!src || !src.clients.length) return Toast.err('No offline data with clients was found in this browser.');
     if (!(await Modal.confirm('Upload this computer’s data?', '<p>Encrypts and uploads the offline copy kept in this browser — <b>' + src.clients.length + ' clients, ' + src.workflows.length + ' workflows</b> — to the online office. The offline copy stays as it is.</p>', { ok: 'Upload' }))) return;
+    if (!await Reauth.ask('Upload this computer’s data to the online office')) return;
     Toast.show('Uploading… please keep this page open');
     try { await Cloud.upload(src); if (Cloud.err) throw new Error(Cloud.err); UI.render(); Toast.show('Uploaded — the online office now has ' + Store.db.clients.length + ' clients'); }
     catch (e) { UI.render(); Toast.err(e.message); }
   },
   'cloud-offline': () => Modal.confirm('Work offline on this computer?', '<p>The app switches to the separate offline copy kept in this browser. Changes there do <b>not</b> reach the online office or your staff. Switch back any time from More › Online office.</p>', { ok: 'Work offline' }).then(ok => { if (ok) { Cloud.leave(); Store.lsSet('of.mode', 'real'); location.hash = ''; location.reload(); } }),
   'cloud-retry': () => { Cloud.push(); Cloud.pull(); },
+  'cloud-sql': () => U.copy(Cloud.SQL).then(ok => Toast.show(ok ? 'Setup script copied — paste it in Supabase › SQL Editor › New query and press Run' : 'Copy failed')),
+  'hist-restore': el => HistUi.restore(+el.dataset.h),
+  'hist-more': () => HistUi.load(true),
+  'hist-refresh': () => { HistUi.st = null; Cloud.checkHistory().then(() => UI.render()); },
+  'hist-rollback': () => HistUi.rollback(),
+  'hist-keep': el => HistUi.keep(el.dataset.k),
   // accountants & referred clients
   'acct-new': () => RefUi.form(null, id => Router.go('accts/' + id)),
   'acct-edit': el => RefUi.form(el.dataset.id),
@@ -5869,13 +6001,16 @@ const Act = {
   eod: () => Eod.open(),
   'fy-current': () => setFY(U.fyOf(U.today())),
   backup: () => Backup.download(),
-  restore: () => Backup.pick(),
+  restore: () => Cloud.staff ? Toast.err('Only the admin can restore backups.') : Backup.pick(),
   'backup-dir': () => BackupDir.choose(),
   'backup-dir-forget': () => BackupDir.forget(),
   erase: async () => {
-    const a = await Modal.open({ title: 'Erase all ' + (Store.mode === 'demo' ? 'demo ' : '') + 'data?', body: '<p>This permanently deletes ' + Store.db.clients.length + ' clients and ' + Store.db.workflows.length + ' workflows. A backup file is downloaded first.</p><label class="field" style="margin-top:14px"><span class="lbl">Type DELETE to confirm</span><input class="input" name="c" autocomplete="off"></label>', foot: '<button type="button" class="btn" data-mact="cancel">Cancel</button><button type="submit" class="btn danger">Erase</button>',
+    if (Store.mode === 'cloud' && !Cloud.admin) return Toast.err('Only the admin can erase data.');
+    const cl = Store.mode === 'cloud';
+    const a = await Modal.open({ title: 'Erase all ' + (Store.mode === 'demo' ? 'demo ' : '') + 'data?', body: '<p>This deletes ' + Store.db.clients.length + ' clients and ' + Store.db.workflows.length + ' workflows' + (cl ? ' from the online office, <b>for everyone</b>' : '') + '. A backup file is downloaded first.</p>' + (cl ? '<p class="small muted" style="margin-top:8px">It can still be brought back from More › Version history.</p>' : '') + '<label class="field" style="margin-top:14px"><span class="lbl">Type DELETE to confirm</span><input class="input" name="c" autocomplete="off"></label>', foot: '<button type="button" class="btn" data-mact="cancel">Cancel</button><button type="submit" class="btn danger">Erase</button>',
       onSubmit: h => { if (h.el.querySelector('[name=c]').value.trim() !== 'DELETE') return Toast.err('Type DELETE to confirm'); h.close('ok'); } });
     if (a !== 'ok') return;
+    if (!await Reauth.ask('Erase all data')) return;
     Backup.safety('erase');
     const fresh = Store.blank(Store.mode); if (Store.mode !== 'demo') { fresh.settings = Store.db.settings; fresh.meta.setupDone = true; }
     await Store.replaceAll(fresh, Store.mode); Router.go('dashboard'); Toast.show('Data erased · backup downloaded');
@@ -5888,7 +6023,7 @@ const Act = {
   'rule-ext-add': el => RuleExt.open(el.dataset.id),
   'msg-reset': () => Store.mutate('Reset messages', db => { db.settings.msg = Store.defaultMessages(); }),
   'bin-restore': el => { Store.mutate('Restore', db => { if (el.dataset.k === 'client') { const c = db.clients.find(x => x.id === el.dataset.id); delete c.deletedAt; Log.add(db, { cid: c.id, act: 'restore', text: 'Client restored: ' + c.name }); } else WF.restore(db, db.workflows.find(x => x.id === el.dataset.id)); }); Toast.show('Restored', { undo: true }); },
-  'bin-purge': el => Modal.confirm('Delete permanently?', '<p>This cannot be undone.' + (el.dataset.k === 'client' ? ' All workflows of this client are deleted with it.' : '') + '</p>', { ok: 'Delete forever', danger: true }).then(ok => { if (!ok) return; Store.mutate('Purge', db => { if (el.dataset.k === 'client') { const c = db.clients.find(x => x.id === el.dataset.id); db.clients = db.clients.filter(x => x.id !== c.id); db.workflows = db.workflows.filter(w => w.clientId !== c.id); Log.add(db, { act: 'purge', text: 'Client permanently deleted: ' + c.name }); } else { db.workflows = db.workflows.filter(w => w.id !== el.dataset.id); Log.add(db, { act: 'purge', text: 'Workflow permanently deleted: ' + el.dataset.id }); } }); Toast.show('Deleted permanently'); }),
+  'bin-purge': el => Modal.confirm('Delete permanently?', '<p>' + (Store.mode === 'cloud' ? 'It disappears from the online office for everyone. The admin can still bring it back from More › Version history.' : 'This cannot be undone.') + (el.dataset.k === 'client' ? ' All workflows of this client are deleted with it.' : '') + '</p>', { ok: 'Delete forever', danger: true }).then(async ok => { if (!ok || !await Reauth.ask('Delete forever')) return; Store.mutate('Purge', db => { if (el.dataset.k === 'client') { const c = db.clients.find(x => x.id === el.dataset.id); db.clients = db.clients.filter(x => x.id !== c.id); db.workflows = db.workflows.filter(w => w.clientId !== c.id); Log.add(db, { act: 'purge', text: 'Client permanently deleted: ' + c.name }); } else { db.workflows = db.workflows.filter(w => w.id !== el.dataset.id); Log.add(db, { act: 'purge', text: 'Workflow permanently deleted: ' + el.dataset.id }); } }); Toast.show('Deleted permanently'); }),
   'log-more': () => { S.log.limit += 200; UI.render(); },
   regen: () => { const n = Gen.run({ force: true }); Toast.show(n ? U.plural(n, 'workflow') + ' generated' : 'Everything is already up to date — no duplicates created'); },
   copy: el => U.copy(el.dataset.text).then(ok => Toast.show(ok ? 'Copied ' + el.dataset.text : 'Copy failed')),
@@ -6057,10 +6192,39 @@ end $$;
 drop trigger if exists records_stamp on public.records;
 create trigger records_stamp before insert or update on public.records for each row execute function public.stamp_record();
 
+-- version history: every time a record is changed or deleted, the database itself keeps the earlier version
+-- (still encrypted). Nobody using the app can change or delete it — the admin can read it to bring data back.
+create table if not exists public.history (
+  h bigserial primary key,
+  id text not null,
+  kind text not null,
+  data text not null,              -- the earlier version, encrypted; empty = it was already deleted
+  ver integer not null,
+  by uuid, at timestamptz not null,                          -- who saved that version, and when
+  gone_by uuid, gone_at timestamptz not null default now()  -- who replaced or deleted it, and when
+);
+create index if not exists history_id on public.history(id, ver);
+create index if not exists history_gone on public.history(gone_at);
+-- ("by" is a reserved word inside PL/pgSQL, so the old row is read through jsonb instead of old.by)
+create or replace function public.keep_history() returns trigger language plpgsql security definer set search_path = public as $$
+declare o jsonb := to_jsonb(old); t timestamptz := clock_timestamp();
+begin
+  if tg_op = 'UPDATE' then
+    if old.data is not distinct from new.data then return null; end if;
+    t := coalesce((to_jsonb(new) ->> 'at')::timestamptz, t);
+  end if;
+  insert into public.history(id, kind, data, ver, by, at, gone_by, gone_at)
+  values (o ->> 'id', o ->> 'kind', o ->> 'data', (o ->> 'ver')::integer, (o ->> 'by')::uuid, coalesce((o ->> 'at')::timestamptz, now()), auth.uid(), t);
+  return null;
+end $$;
+drop trigger if exists records_history on public.records;
+create trigger records_history after update or delete on public.records for each row execute function public.keep_history();
+
 alter table public.members enable row level security;
 alter table public.vault enable row level security;
 alter table public.records enable row level security;
 alter table public.logs enable row level security;
+alter table public.history enable row level security;
 
 drop policy if exists rec_read on public.records;
 drop policy if exists rec_add on public.records;
@@ -6069,15 +6233,17 @@ drop policy if exists log_read on public.logs;
 drop policy if exists log_add on public.logs;
 drop policy if exists mem_admin on public.members;
 drop policy if exists vault_admin on public.vault;
+drop policy if exists hist_read on public.history;
 
--- staff never receive fee records; staff may add/update workflows and update clients; everything else is admin only
+-- staff never receive fee records; staff may add/update workflows and update clients (never blank them out); everything else is admin only
 create policy rec_read on public.records for select to authenticated
   using (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind <> 'fees'));
 create policy rec_add on public.records for insert to authenticated
   with check (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind = 'wf'));
 create policy rec_edit on public.records for update to authenticated
   using (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind in ('wf', 'client')))
-  with check (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind in ('wf', 'client')));
+  with check (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind in ('wf', 'client') and data <> ''));
+create policy hist_read on public.history for select to authenticated using (public.my_role() = 'admin');
 create policy log_read on public.logs for select to authenticated using (public.my_role() is not null);
 create policy log_add on public.logs for insert to authenticated with check (public.my_role() is not null and by = auth.uid());
 create policy mem_admin on public.members for all to authenticated using (public.my_role() = 'admin') with check (public.my_role() = 'admin');
@@ -6117,8 +6283,19 @@ begin
   return uid;
 end $$;
 
-revoke execute on function public.team(), public.my_key(), public.set_my_key(text, text), public.claim_admin(text, text, text, text, text), public.admin_reset(text, text) from public, anon;
-grant execute on function public.my_role(), public.team(), public.my_key(), public.set_my_key(text, text), public.claim_admin(text, text, text, text, text), public.admin_reset(text, text) to authenticated;
+-- the admin may tidy away versions older than the chosen period; never anything from the last 2 months (60 days), whatever is asked
+create or replace function public.prune_history(p_days integer) returns integer
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if public.my_role() is distinct from 'admin' then raise exception 'Only the admin can tidy the version history'; end if;
+  delete from public.history where gone_at < now() - make_interval(days => greatest(coalesce(p_days, 60), 60));
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+revoke execute on function public.team(), public.my_key(), public.set_my_key(text, text), public.claim_admin(text, text, text, text, text), public.admin_reset(text, text), public.prune_history(integer) from public, anon;
+grant execute on function public.my_role(), public.team(), public.my_key(), public.set_my_key(text, text), public.claim_admin(text, text, text, text, text), public.admin_reset(text, text), public.prune_history(integer) to authenticated;
 
 -- table access for signed-in users (newer Supabase projects no longer give this automatically).
 -- The access rules above still decide which rows each person may see or change; logged-out visitors get nothing.
@@ -6127,7 +6304,12 @@ grant select, insert, update on public.records to authenticated;
 grant select, insert on public.logs to authenticated;
 grant select, insert, update, delete on public.members, public.vault to authenticated;
 grant usage, select on sequence public.logs_n_seq to authenticated;
-revoke all on public.records, public.logs, public.members, public.vault from anon;
+grant select on public.history to authenticated;
+-- nobody using the app may remove office data, the activity log or the version history (older projects granted this by default)
+revoke delete, truncate on public.records, public.logs, public.history from authenticated;
+revoke insert, update on public.history from authenticated;
+revoke update on public.logs from authenticated;
+revoke all on public.records, public.logs, public.members, public.vault, public.history from anon;
 `;
 const Cloud = (() => {
   const LS = 'of.cloud', ITER = 310000, POLL = 20000;
@@ -6225,14 +6407,14 @@ const Cloud = (() => {
   const localKey = () => LS + '.local.' + (me ? me.id : '');
   function readLocal() { try { return JSON.parse(localStorage.getItem(localKey()) || '{}') || {}; } catch (e) { return {}; } }
   function saveLocal(db) { if (!me) return; const set = {}, meta = {}; LOCAL_SET.forEach(k => { if (db.settings[k] !== undefined) set[k] = db.settings[k]; }); Object.keys(db.meta).forEach(k => { if (!SHARED_META.includes(k)) meta[k] = db.meta[k]; }); try { localStorage.setItem(localKey(), JSON.stringify({ set, meta })); } catch (e) {} }
-  function assemble(objs, log) {
+  function assemble(objs, log, fm = fees) {
     const db = { schema: 1, app: 'OfficeFlow', mode: 'cloud', meta: {}, settings: {}, clients: [], workflows: [], log, rules: {}, accts: [] };
     objs.forEach(({ kind, obj }, id) => {
       if (kind === 'client') db.clients.push(obj); else if (kind === 'wf') db.workflows.push(obj); else if (kind === 'acct') db.accts.push(obj);
-      else if (kind === 'fees') fees.set(id.slice(2), obj); else if (kind === 'settings') db.settings = obj; else if (kind === 'rules') db.rules = obj; else if (kind === 'meta') db.meta = obj;
+      else if (kind === 'fees') fm.set(id.slice(2), obj); else if (kind === 'settings') db.settings = obj; else if (kind === 'rules') db.rules = obj; else if (kind === 'meta') db.meta = obj;
     });
     const byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0; db.clients.sort(byId); db.workflows.sort(byId); db.accts.sort(byId);
-    db.clients.forEach(c => { if (c.ref && c.ref.years) mergeFees(c, fees.get(c.id)); });
+    db.clients.forEach(c => { if (c.ref && c.ref.years) mergeFees(c, fm.get(c.id)); });
     const loc = readLocal(); LOCAL_SET.forEach(k => { if (loc.set && loc.set[k] !== undefined) db.settings[k] = loc.set[k]; }); Object.assign(db.meta, loc.meta || {});
     if (!objs.size) { const d = Store.normalise(db); d.mode = 'cloud'; return d; } // a new, empty office: start from the defaults
     return db;
@@ -6250,9 +6432,10 @@ const Cloud = (() => {
 
   async function applyRows(rows) {
     const db = Store.db, cur = split(db), applied = [], clash = [];
-    const objs = await Promise.all(rows.map(r => r.data ? dec(r.data) : null));
+    const objs = await Promise.all(rows.map(r => r.data ? dec(r.data).catch(() => undefined) : null));
     rows.forEach((r, i) => {
       if (r.at > lastAt) lastAt = r.at;
+      if (objs[i] === undefined) return; // unreadable: keep what this screen has
       const b = base.get(r.id); if (b && b.ver >= r.ver) return;
       if (b && cur.has(r.id) && JSON.stringify(cur.get(r.id).obj) !== b.json) clash.push(r.id); // my unsaved change to the same record
       put(db, r.kind, r.id, objs[i]); base.set(r.id, { kind: r.kind, ver: r.ver, json: null }); applied.push(r.id);
@@ -6273,7 +6456,7 @@ const Cloud = (() => {
     const rows = await fetchAll('records?select=id,kind,data,ver,at&order=at.asc' + (since ? '&at=gte.' + encodeURIComponent(since) : ''));
     await applyRows(rows);
     const lg = await rest('logs?select=n,data,by,at&n=gt.' + lastLog + '&order=n.asc&limit=2000'); let add = 0;
-    for (const r of lg) { lastLog = Math.max(lastLog, r.n); if (myLogN.has(r.n)) continue; const e = await dec(r.data); const k = logKey(e); if (sentLogs.has(k)) continue; sentLogs.add(k); Store.db.log.push(e); add++; }
+    for (const r of lg) { lastLog = Math.max(lastLog, r.n); if (myLogN.has(r.n)) continue; let e; try { e = await dec(r.data); } catch (x) { continue; } if (!e) continue; const k = logKey(e); if (sentLogs.has(k)) continue; sentLogs.add(k); Store.db.log.push(e); add++; }
     if (add) { Store.db.log.sort((p, q) => (p.ts || '').localeCompare(q.ts || '')); Store.touch(true); }
   }
   async function pushOnce() {
@@ -6431,16 +6614,23 @@ const Cloud = (() => {
     const db = await loadOffice();
     hold = db; closeGate();
     if (gateDone) { const d = gateDone; gateDone = null; d(true); }
+    if (me && me.role === 'admin') checkHistory().then(() => { if (typeof UI !== 'undefined' && Store.mode === 'cloud') UI.renderBanner();
+      // once a day: tidy away versions older than the period the admin chose (More › Version history)
+      const keep = +((db.settings || {}).histKeep || 0);
+      if (histOk === true && keep && Store.lsGet('of.pruned', '') !== U.today()) prune(keep).catch(() => {});
+    }); // tells the admin if the setup script needs running again
   }
   let hold = null;
   async function loadOffice() {
     base = new Map(); fees = new Map(); sentLogs = new Set(); myLogN = new Set(); lastAt = ''; lastLog = 0;
     try { (await rpc('team')).forEach(t => team.set(t.id, t.name)); } catch (e) {}
     const rows = await fetchAll('records?select=id,kind,data,ver,at&order=id.asc');
-    const objs = new Map(), plain = await Promise.all(rows.map(r => r.data ? dec(r.data) : null));
+    // a record that cannot be decrypted (damaged outside the app) is left out instead of stopping the whole office; the admin can bring back its last good version
+    let bad = 0; const objs = new Map(), plain = await Promise.all(rows.map(r => r.data ? dec(r.data).catch(() => { bad++; return null; }) : null));
     rows.forEach((r, i) => { if (r.at > lastAt) lastAt = r.at; base.set(r.id, { kind: r.kind, ver: r.ver, json: null }); if (plain[i]) objs.set(r.id, { kind: r.kind, obj: plain[i] }); });
+    if (bad) setTimeout(() => Toast.err(bad + ' record(s) in the online office could not be read. ' + (me && me.role === 'admin' ? 'Open More › Version history to bring back the last good version.' : 'Please tell the admin.')), 2000);
     const lg = await rest('logs?select=n,data&order=n.desc&limit=5000'), log = [];
-    const lp = await Promise.all(lg.map(r => dec(r.data))); lg.forEach((r, i) => { lastLog = Math.max(lastLog, r.n); log.push(lp[i]); sentLogs.add(logKey(lp[i])); });
+    const lp = await Promise.all(lg.map(r => dec(r.data).catch(() => null))); lg.forEach((r, i) => { lastLog = Math.max(lastLog, r.n); if (!lp[i]) return; log.push(lp[i]); sentLogs.add(logKey(lp[i])); });
     log.sort((p, q) => (p.ts || '').localeCompare(q.ts || ''));
     const db = Store.normalise(assemble(objs, log)); db.mode = 'cloud';
     const now = split(db); base.forEach((b, id) => { const x = now.get(id); b.json = x && objs.has(id) ? JSON.stringify(x.obj) : null; });
@@ -6514,6 +6704,78 @@ const Cloud = (() => {
   const removePerson = id => rest('members?id=eq.' + id, { method: 'DELETE' });
   async function newRecoveryKey() { const rk = makeCode(20, 4), rw = await wrap(raw, normCode(rk)); await rest('vault', { method: 'POST', body: { id: 1, rwrap: rw.wrap, rsalt: rw.salt }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } }); return rk; }
 
+  /* ---------- it is really you: the password again before anything that removes or overwrites data (valid 5 minutes) ---------- */
+  let authAt = 0;
+  async function verify(pw) {
+    try { await signIn(me.email || cfg.email, pw); } catch (e) { if (e.net) throw e; throw new Error('That password is not correct.'); }
+    authAt = Date.now();
+  }
+
+  /* ---------- version history (admin): the database keeps every earlier version of every record ---------- */
+  let histOk = null; // null = not checked yet · true · 'missing' (setup script not run again yet) · other error text
+  const histMissing = e => e.status === 404 || e.code === 'PGRST205' || e.code === '42P01' || /history.*(does not exist|schema cache)|could not find the table/i.test(e.message || '');
+  async function checkHistory() { try { await rest('history?select=h&limit=1'); histOk = true; } catch (e) { histOk = histMissing(e) ? 'missing' : (e.message || 'error'); } return histOk; }
+  async function decRow(r) { let obj = null, bad = false; if (r.data) { try { obj = await dec(r.data); } catch (e) { bad = true; } } const o = Object.assign({}, r, { obj, bad, byName: team.get(r.by) || '', goneName: team.get(r.gone_by) || '' }); delete o.data; return o; }
+  async function versions(o = {}) {
+    let rows;
+    try { rows = await rest('history?select=h,id,kind,data,ver,by,at,gone_by,gone_at' + (o.id ? '&id=eq.' + encodeURIComponent(o.id) : '') + (o.before ? '&h=lt.' + o.before : '') + '&order=h.desc&limit=' + (o.limit || 150)); }
+    catch (e) { if (histMissing(e)) histOk = 'missing'; throw e; }
+    histOk = true;
+    return Promise.all(rows.map(decRow));
+  }
+  const curObj = id => { const b = base.get(id); return b && b.json ? JSON.parse(b.json) : null; };
+  const isDeleted = id => { const b = base.get(id); return !b || b.json == null; };
+  // the latest version that still had content, for each of these records
+  async function lastContent(ids) {
+    const out = new Map();
+    for (let i = 0; i < ids.length; i += 50) {
+      const hs = await rest('history?select=h,id,kind,data&id=' + encodeURIComponent(inList(ids.slice(i, i + 50))) + '&order=h.desc');
+      for (const h of hs) if (h.data && !out.has(h.id)) { try { out.set(h.id, { id: h.id, kind: h.kind, obj: await dec(h.data) }); } catch (e) {} }
+    }
+    return out;
+  }
+  // records that come back together with a restored one: a deleted client brings its deleted workflows and fees; a workflow brings its deleted client
+  async function linked(r) {
+    const out = [];
+    if (r.kind === 'client' && isDeleted(r.id)) {
+      const cid = r.obj.id, ids = [...base].filter(([id, b]) => (b.kind === 'wf' || id === 'f:' + cid) && b.json == null).map(([id]) => id);
+      (await lastContent(ids)).forEach(x => { if (x.kind === 'fees' || (x.obj && x.obj.clientId === cid)) out.push(x); });
+    }
+    if (r.kind === 'wf' && r.obj.clientId && isDeleted('c:' + r.obj.clientId)) (await lastContent(['c:' + r.obj.clientId])).forEach(x => out.push(x));
+    return out;
+  }
+  // the whole office as it was at time t (ISO): for each record, the version that was current then
+  async function stateAt(t) {
+    const T = Date.parse(t);
+    await serial(() => {}); // let any change still being saved reach the server first
+    if (dirty) await push();
+    const cur = await fetchAll('records?select=id,kind,data,ver,at&order=id.asc');
+    const hist = await fetchAll('history?select=h,id,kind,data,ver,at,gone_at&gone_at=gt.' + encodeURIComponent(new Date(T).toISOString()) + '&order=h.asc');
+    const pick = new Map();
+    cur.forEach(r => { if (Date.parse(r.at) <= T) pick.set(r.id, r); });
+    hist.forEach(r => { if (!pick.has(r.id) && Date.parse(r.at) <= T && Date.parse(r.gone_at) > T) pick.set(r.id, r); });
+    const objs = new Map();
+    for (const [id, r] of pick) if (r.data) { try { objs.set(id, { kind: r.kind, obj: await dec(r.data) }); } catch (e) {} }
+    const fm = new Map(), d = Store.normalise(assemble(objs, Store.db.log.slice(), fm)); d.mode = 'cloud';
+    // numbering never goes back, so a new client or task can never take the id of one that exists
+    const cn = Store.db.meta.counters || {}; d.meta.counters = d.meta.counters || {}; Object.keys(cn).forEach(k => { d.meta.counters[k] = Math.max(d.meta.counters[k] || 0, cn[k] || 0); });
+    const now = split(Store.db), then = split(d); let changed = 0, back = 0, gone = 0;
+    then.forEach((v, id) => { const x = now.get(id); if (!x) back++; else if (JSON.stringify(x.obj) !== JSON.stringify(v.obj)) changed++; });
+    now.forEach((v, id) => { if (!then.has(id)) gone++; });
+    return { db: d, fm, changed, back, gone, clients: d.clients.filter(c => !c.deletedAt).length, workflows: d.workflows.filter(w => !w.deletedAt).length };
+  }
+  // keep only the last `days` of earlier versions (the server never removes anything from the last 60 days)
+  async function prune(days) {
+    try { const n = await rpc('prune_history', { p_days: days }); Store.lsSet('of.pruned', U.today()); return n || 0; }
+    catch (e) { if (e.status === 404 || e.code === 'PGRST202' || /could not find the function/i.test(e.message || '')) { const x = new Error('Run the updated setup script in Supabase › SQL Editor first (Copy setup script below), then try again.'); x.missing = true; throw x; } throw e; }
+  }
+  async function rollback(st, label) {
+    Log.add(st.db, { act: 'restore', text: 'Office rolled back to ' + label + ' (version history)' });
+    fees = st.fm;
+    await Store.replaceAll(st.db, 'cloud');
+    if (err) throw new Error(err);
+  }
+
   /* ---------- boot: decide whether this device signs in to the online office ---------- */
   function boot() {
     return new Promise(res => {
@@ -6529,6 +6791,7 @@ const Cloud = (() => {
 
   return {
     SQL: CLOUD_SQL, boot, guard, push, pull, startPolling, statusText, signOut, setup, upload, members, addPerson, resetPerson, setActive, removePerson, newRecoveryKey, setPassword, staffLink, readConn, connCode, saveLocal,
+    verify, get recentAuth() { return Date.now() - authAt < 5 * 60000; }, checkHistory, get histOk() { return histOk; }, versions, curObj, isDeleted, linked, stateAt, rollback, prune, putIn: put,
     take() { const d = hold; return d; }, keep(d) { hold = d; },
     uid: p => (p || 'W') + Date.now().toString(36).toUpperCase() + makeCode(3),
     keyId(k) { let a = 0x811c9dc5, b = 5381; for (let i = 0; i < k.length; i++) { const c = k.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = (Math.imul(b, 33) + c) >>> 0; } return 'WK' + a.toString(36).toUpperCase() + b.toString(36).toUpperCase(); },
@@ -6613,6 +6876,7 @@ const In = {
   'ref-all': el => $$('[data-ref-pick]').forEach(x => { x.checked = el.checked; }),
   rep: el => { S.rep[el.dataset.k] = el.value; UI.render(); },
   'log-q': U.debounce(el => { S.log.q = el.value; UI.render(); restoreFocus({ id: 'logq' }); const i = $('#logq'); if (i) { i.setSelectionRange(i.value.length, i.value.length); } }, 200),
+  'hist-q': U.debounce(el => { if (!HistUi.st) return; HistUi.st.q = el.value; UI.render(); restoreFocus({ id: 'histq' }); const i = $('#histq'); if (i) { i.setSelectionRange(i.value.length, i.value.length); } }, 200),
   'wf-req': el => Store.mutate('Requirement', db => { const w = db.workflows.find(x => x.id === el.dataset.id); w.data = Object.assign({}, w.data, { requirement: el.value.trim() }); }, { undo: false, silent: true }),
   'doc-new': el => { if (el.value.trim()) DocUi.add(el.dataset.id, el.value); }, // Enter (or leaving the box) adds it
   'wf-notes': el => Store.mutate('Notes', db => { const w = db.workflows.find(x => x.id === el.dataset.id); WF.setNotes(db, w, el.value); }, { undo: false, silent: true }),
@@ -6628,7 +6892,7 @@ const In = {
   automation: el => Store.mutate('Automation', db => { db.settings.automation[el.dataset.k] = el.checked; Log.add(db, { act: 'automation', text: 'Automation "' + (AUTOMATIONS.find(a => a.id === el.dataset.k) || {}).trigger + '" ' + (el.checked ? 'enabled' : 'disabled') }); }, { undo: false }),
   trackfrom: el => { if (!U.isDate(el.value)) return; Store.mutate('Track from', db => { db.meta.trackFrom = el.value; }, { undo: false, silent: true }); Gen.run({ silent: true }); }
 };
-const LIVE = new Set(['work-q', 'clients-q', 'log-q']);
+const LIVE = new Set(['work-q', 'clients-q', 'log-q', 'hist-q']);
 
 /* ============================== GLOBAL EVENTS ============================== */
 document.addEventListener('click', e => {
@@ -6698,7 +6962,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') Store.flush(); });
 }
 // Test / integration hook (read-only use recommended)
-window.OfficeFlow = { U, V, Store, Rules, TPL, Applic, Periods, Gen, D, WF, Auto, Demo, Backup, Importer, Exporter, Reports, Matrix, Views, S, UI, Router, PRESETS, Stage, Remind, Bulk, Cmd, ExtendDue, ClientForm, Drawer, Dsc, DscRep, DscUi, Docs, DocUi, DocRep, Letters, TaskForm, AuditorResign, Gstins, Xlsx, BackupDir, REPORTS, REP_FILTERS, DSC_FILTERS, MORE_TITLES, Brief, Eod, Notifs, Cal, Waiting, rollFY, Partner, itrRule, itrWhy, itrDsc, RuleExt, Act, Tabs, Persist, Ref, RefUi, RefRep, FileDocs, Cloud, Log, MoreViews };
+window.OfficeFlow = { U, V, Store, Rules, TPL, Applic, Periods, Gen, D, WF, Auto, Demo, Backup, Importer, Exporter, Reports, Matrix, Views, S, UI, Router, PRESETS, Stage, Remind, Bulk, Cmd, ExtendDue, ClientForm, Drawer, Dsc, DscRep, DscUi, Docs, DocUi, DocRep, Letters, TaskForm, AuditorResign, Gstins, Xlsx, BackupDir, REPORTS, REP_FILTERS, DSC_FILTERS, MORE_TITLES, Brief, Eod, Notifs, Cal, Waiting, rollFY, Partner, itrRule, itrWhy, itrDsc, RuleExt, Act, Tabs, Persist, Ref, RefUi, RefRep, FileDocs, Cloud, Log, MoreViews, HistUi, Reauth };
 boot();
 </script>
 </body>
