@@ -323,6 +323,7 @@ table.t td.num,table.t th.num{text-align:right;font-variant-numeric:tabular-nums
 .matrix td:first-child,.matrix th:first-child{text-align:left;position:sticky;left:0;background:var(--surface);z-index:1;min-width:190px}
 .matrix th:first-child{background:var(--surface-2);z-index:2}
 .mcell{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;font-weight:800;font-size:14px;cursor:pointer;border:0;background:none}
+.captcha-box{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:400;max-width:calc(100vw - 32px)}
 .gate{position:fixed;inset:0;z-index:300;background:var(--bg);overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:max(6vh,24px) 16px 24px}
 .gate-box{width:100%;max-width:430px}
 .gate-box .card{padding:22px}
@@ -809,7 +810,7 @@ const Store = (() => {
       // read-only tab: only view choices of this tab (FY shown, brief seen, a dismissed alert) apply, and are never saved
       if (opts.local) { const r = fn(db); version++; idx = null; listeners.forEach(f => f('change', opts)); return r; }
       const e = new Error('This tab is read-only'); e.ro = true;
-      if (typeof Toast !== 'undefined') Toast.err('Read-only — ' + APP_NAME + ' is open for editing in another tab. Click “Edit in this tab” at the top to make changes here.');
+      if (typeof Toast !== 'undefined') Toast.err(lockWhy || 'Read-only — ' + APP_NAME + ' is open for editing in another tab. Click “Edit in this tab” at the top to make changes here.');
       throw e;
     }
     const undoable = opts.undo !== false, guarded = mode === 'cloud' && Cloud.staff && !opts.local;
@@ -845,13 +846,22 @@ const Store = (() => {
   }
   // changes that arrived from the online office: re-derive and redraw (an undo would roll back someone else's work)
   function touch(keepUndo) { version++; idx = null; if (!keepUndo) undoStack = []; listeners.forEach(f => f('change', {})); }
+  const fmtId = (kind, n) => kind === 'client' ? 'C' + U.pad(n).padStart(4, '0') : kind === 'acct' ? 'A' + String(n).padStart(3, '0') : 'W' + String(n).padStart(6, '0');
   function nextId(kind) { if (kind === 'wf' && mode === 'cloud' && Cloud.staff) return Cloud.uid('W'); // staff never touch the shared counters
-    const n =db.meta.counters[kind] = (db.meta.counters[kind] || 0) + 1; return kind === 'client' ? 'C' + U.pad(n).padStart(4, '0') : kind === 'acct' ? 'A' + String(n).padStart(3, '0') : 'W' + String(n).padStart(6, '0'); }
+    // an online office with several admins: the number comes from the server, so two admins never get the same one
+    if (mode === 'cloud' && (kind === 'client' || kind === 'acct')) {
+      const list = kind === 'client' ? db.clients : db.accts;
+      for (let t = Cloud.takeNumber(kind); t; t = Cloud.takeNumber(kind)) { const id = fmtId(kind, t); if (!list.some(x => x.id === id)) { db.meta.counters[kind] = Math.max(db.meta.counters[kind] || 0, t); return id; } }
+    }
+    const n =db.meta.counters[kind] = (db.meta.counters[kind] || 0) + 1; return fmtId(kind, n); }
   async function replaceAll(d, m) { if (api.readOnly) return mutate('Restore', () => {});
     if (mode === 'cloud' && Cloud.staff) { const e = new Error('Only the admin can replace the office data.'); e.ro = true; if (typeof Toast !== 'undefined') Toast.err(e.message); throw e; } db = normalise(d); db.mode = m || mode; version++; idx = null; undoStack = []; await save(true); listeners.forEach(f => f('change', {})); }
   async function switchMode(m) { await flush(); await load(m); listeners.forEach(f => f('change', {})); }
+  // readOnly: a second tab (Tabs). lock(why): nothing may change at all — a paused online office, or the offline copy
+  let ro = false, lockWhy = '';
   const api = {
-    readOnly: false,
+    get readOnly() { return ro || !!lockWhy; }, set readOnly(v) { ro = !!v; },
+    get lockWhy() { return lockWhy; }, lock(why) { lockWhy = why || ''; },
     init, load, save, flush, mutate, undo, index, nextId, replaceAll, switchMode, blank, normalise, defaultMessages, touch, readCopy,
     get db() { return db; }, get mode() { return mode; }, get version() { return version; }, get canUndo() { return undoStack.length > 0; }, get undoLabel() { return undoStack.length ? undoStack[undoStack.length - 1].label : ''; },
     get backend() { return mode === 'cloud' ? 'online office (encrypted)' : useLS ? 'localStorage' : 'IndexedDB'; }, get lastSaved() { return lastSaved; }, get saveError() { return saveError; },
@@ -885,7 +895,7 @@ const Rules = (() => {
     gstr9: { name: 'GSTR-9 — Annual return', family: 'GST', freq: 'Annual', kind: 'afterFY', month: 12, day: 31, law: 'Sec 44; Rule 80(1)', applic: 'Regular taxpayers (optional up to ₹2 crore turnover)' },
     gstr9c: { name: 'GSTR-9C — Reconciliation statement', family: 'GST', freq: 'Annual', kind: 'afterFY', month: 12, day: 31, law: 'Sec 44; Rule 80(3)', applic: 'Aggregate turnover above ₹5 crore' },
     itr_ind: { name: 'ITR — Non-business (salary, house property, capital gains)', family: 'Income Tax', freq: 'Annual', kind: 'afterFY', month: 7, day: 31, law: 'Sec 139(1)', applic: 'Individuals/HUF/others without business income, not audited' },
-    itr_bus: { name: 'ITR — Business/profession, not audited', family: 'Income Tax', freq: 'Annual', kind: 'afterFY', month: 7, day: 31, law: 'Sec 139(1)', applic: 'ITR-3/4/5 cases not liable to audit', note: 'Check the Finance Act and CBDT circulars each year; update the date or add an extension here.' },
+    itr_bus: { name: 'ITR — Business/profession, not audited', family: 'Income Tax', freq: 'Annual', kind: 'afterFY', month: 8, day: 31, law: 'Sec 139(1)', applic: 'ITR-3/4/5 cases not liable to audit', note: '31 August (Finance Act 2026). Check CBDT circulars each year; add an extension here when the date is extended.' },
     itr_audit: { name: 'ITR — Audit cases, companies & partners of audited firms', family: 'Income Tax', freq: 'Annual', kind: 'afterFY', month: 10, day: 31, law: 'Sec 139(1), Explanation 2(a)(i)–(iii)', applic: 'Companies; persons whose accounts must be audited under the Income-tax Act or any other law (tax audit, LLP Act s.34…); partners of such a firm / LLP, and the spouse of such a partner where s.5A applies', note: 'A firm that must file the transfer-pricing report (s.92E, Form 3CEB) files by 30 Nov, and so do its partners — record that as an extension on the workflow.' },
     tar: { name: 'Tax Audit Report — Form 3CA/3CB-3CD', family: 'Income Tax', freq: 'Annual', kind: 'afterFY', month: 9, day: 30, law: 'Sec 44AB; Rule 6G', applic: 'Clients liable to tax audit' },
     everify: { name: 'ITR e-verification', family: 'Income Tax', freq: 'Per return', kind: 'afterEvent', days: 30, law: 'CBDT Notification 5/2022', applic: 'Every ITR uploaded without DSC — from the date of upload. Companies and tax-audit cases file with DSC (Rule 12(3)), so their ITR completes on filing.' },
@@ -2366,7 +2376,8 @@ const UI = {
     let h = '';
     if (s.fy !== cur) h += '<div class="banner warn">' + ic('info', 'sm') + '<span>You are viewing <b>FY ' + s.fy + '</b>. Current financial year is FY ' + cur + '.</span><span class="spacer"></span><button class="btn xs" data-act="fy-current">Switch to FY ' + cur + '</button></div>';
     if (Store.saveError) h += '<div class="banner warn">' + ic('alert', 'sm') + '<span>Could not save to browser storage: ' + E(Store.saveError) + '. Take a backup now.</span></div>';
-    if (Store.mode === 'cloud' && (Cloud.offline || Cloud.err)) h += '<div class="banner warn">' + ic('alert', 'sm') + '<span>' + (Cloud.offline ? '<b>No connection to the online office.</b> Your changes are kept in this window and saved as soon as the connection returns — do not close it until then.' : '<b>Not saved online:</b> ' + E(Cloud.err) + '. Retrying automatically.') + '</span><span class="spacer"></span><button class="btn xs" data-act="cloud-retry">Retry now</button></div>';
+    if (Store.mode === 'cloud' && Store.lockWhy) h += '<div class="banner warn">' + ic('lock', 'sm') + '<span>' + E(Store.lockWhy) + '</span><span class="spacer"></span>' + (Cloud.offlineView ? '<button class="btn xs" data-act="cloud-reload">Try again</button>' : '') + (Cloud.admin ? '<button class="btn xs primary" data-act="backup">Take a backup</button>' : '') + '</div>';
+    else if (Store.mode === 'cloud' && (Cloud.offline || Cloud.err)) h += '<div class="banner warn">' + ic('alert', 'sm') + '<span>' + (Cloud.offline ? '<b>No connection to the online office.</b> Your changes are kept in this window and saved as soon as the connection returns — do not close it until then.' : '<b>Not saved online:</b> ' + E(Cloud.err) + '. Retrying automatically.') + '</span><span class="spacer"></span><button class="btn xs" data-act="cloud-retry">Retry now</button></div>';
     if (Cloud.admin && Cloud.histOk === 'missing') h += '<div class="banner warn">' + ic('alert', 'sm') + '<span><b>Version history is not switched on yet.</b> Run the updated setup script once in Supabase › SQL Editor — it keeps every earlier version so deleted or changed data can be brought back.</span><span class="spacer"></span><button class="btn xs primary" data-act="cloud-sql">Copy setup script</button><button class="btn xs" data-act="go" data-to="more/history">How</button></div>';
     if (Cloud.admin && Backup.due === U.today() && (Store.db.meta.lastBackup || '').slice(0, 10) !== U.today()) h += '<div class="banner warn">' + ic('drive', 'sm') + '<span><b>Today’s backup is not saved yet.</b> ' + (BackupDir.name ? 'The browser needs your permission to save into “' + E(BackupDir.name) + '” — click the button and choose “Allow”. If the browser also offers “Allow on every visit”, choose that and it will save by itself from then on.' : 'Choose a backup folder once (ideally inside OneDrive / Google Drive) and it is saved there every day.') + '</span><span class="spacer"></span><button class="btn xs primary" data-act="backup">Save today’s backup</button></div>';
     // the firm's own copy: hard to miss once it is a week old (or was never taken)
@@ -2828,6 +2839,7 @@ const RefUi = {
   // add / edit an accountant; `done(id)` is called with the saved id
   form(aid, done) {
     const a = aid ? Ref.get(aid) : null, x = a || { name: '', firm: '', mobile: '', email: '', notes: '' };
+    if (!a) Cloud.prepare('acct');
     const f = (n, l, v, at) => '<label class="field' + (n === 'notes' ? ' full' : '') + '"><span class="lbl">' + l + '</span>' + (n === 'notes' ? '<textarea class="textarea" rows="2" name="notes">' + E(v) + '</textarea>' : '<input class="input" name="' + n + '" value="' + E(v) + '"' + (at || '') + '>') + '<span class="err" data-err="' + n + '"></span></label>';
     Modal.open({ title: a ? 'Edit accountant' : 'New accountant', sub: 'Accountant who refers clients for tax audit, ITR or GSTR-9/9C', body: '<div class="form-grid">' + f('name', 'Name <span style="color:var(--bad)">*</span>', x.name, ' autofocus autocomplete="off"') + f('firm', 'Firm / office', x.firm) + f('mobile', 'Mobile (WhatsApp)', x.mobile, ' inputmode="tel"') + f('email', 'Email', x.email, ' type="email"') + f('notes', 'Notes', x.notes) + '</div>',
       foot: (a ? '<button type="button" class="btn ghost" data-mact="del" style="margin-right:auto;color:var(--bad)">' + ic('trash', 'sm') + 'Delete</button>' : '') + '<button type="button" class="btn" data-mact="cancel">Cancel</button><button type="submit" class="btn primary">' + ic('check', 'sm') + 'Save</button>',
@@ -3747,6 +3759,7 @@ const ClientForm = {
   },
   open(id, preset, opt = {}) {
     if (!id && Cloud.staff) return Toast.err('Only the admin can add clients.');
+    if (!id) Cloud.prepare('client'); // several admins: fetch the next client number while the form is filled
     const ex = id ? Store.client(id) : null;
     const c = ex ? Object.assign(ClientForm.blank(), U.clone(ex)) : Object.assign(ClientForm.blank(), preset ? U.clone(preset) : {});
     ['it', 'gst', 'internal', 'co', 'dsc'].forEach(k => c[k] = Object.assign(ClientForm.blank()[k], c[k] || {}));
@@ -5181,7 +5194,7 @@ const Backup = {
       if (go) await BackupDir.choose();
     }
     const name = Backup.fileName(), where = await Backup.save(name, silent);
-    Store.mutate('Backup', db => { db.meta.lastBackup = U.stamp(); Log.add(db, { act: 'backup', text: 'Backup ' + (where ? 'saved to folder “' + where + '”' : 'downloaded') + ' (' + db.clients.length + ' clients, ' + db.workflows.length + ' workflows)' }); }, { undo: false });
+    if (!Store.readOnly) Store.mutate('Backup', db => { db.meta.lastBackup = U.stamp(); Log.add(db, { act: 'backup', text: 'Backup ' + (where ? 'saved to folder “' + where + '”' : 'downloaded') + ' (' + db.clients.length + ' clients, ' + db.workflows.length + ' workflows)' }); }, { undo: false });
     Backup.due = ''; if (Store.mode === 'cloud') UI.renderBanner();
     if (!silent) Toast.show(where ? 'Backup saved in “' + where + '” as ' + name : 'Backup downloaded — keep it somewhere safe');
   },
@@ -5270,15 +5283,22 @@ const Backup = {
       Store.mutate('Merge backup', db => {
         const cm = new Map(db.clients.map(c => [c.id, c]));
         d.clients.forEach(c => { const x = cm.get(c.id); if (!x) { db.clients.push(c); addC++; } else if ((c.updatedAt || '') > (x.updatedAt || '')) { Object.assign(x, c); updC++; } });
-        const wm = new Map(db.workflows.map(w => [w.id, w])), km = new Set(db.workflows.map(w => w.key).filter(Boolean));
-        d.workflows.forEach(w => { const x = wm.get(w.id); if (!x) { if (w.key && km.has(w.key)) { skipW++; return; } db.workflows.push(w); addW++; } else if ((w.updatedAt || '') > (x.updatedAt || '')) { Object.assign(x, w); updW++; } });
+        // the same compliance can carry a different id on each side (e.g. work done offline from a backup, then merged
+        // into the online office): match it by its key and keep the newer version under the id already here
+        const wm = new Map(db.workflows.map(w => [w.id, w])), km = new Map(); db.workflows.forEach(w => { if (w.key && (!km.has(w.key) || !w.deletedAt)) km.set(w.key, w); });
+        d.workflows.forEach(w => { const x = wm.get(w.id);
+          if (!x) { const y = w.key && km.get(w.key);
+            if (y) { if ((w.updatedAt || '') > (y.updatedAt || '')) { Object.assign(y, w, { id: y.id }); updW++; } else skipW++; return; }
+            db.workflows.push(w); addW++; }
+          else if ((w.updatedAt || '') > (x.updatedAt || '')) { Object.assign(x, w); updW++; } });
         // accountants (referred clients point to them by id)
         let addA = 0; const am = new Map(db.accts.map(a => [a.id, a]));
         (Array.isArray(d.accts) ? d.accts : []).forEach(a => { const x = am.get(a.id); if (!x) { db.accts.push(a); addA++; } else if ((a.updatedAt || a.createdAt || '') > (x.updatedAt || x.createdAt || '')) Object.assign(x, a); });
         db.meta.counters.acct = Math.max(db.meta.counters.acct || 0, db.accts.reduce((m, a) => Math.max(m, parseInt(String(a.id).replace(/\D/g, ''), 10) || 0), 0));
         if (addA) Log.add(db, { act: 'restore', text: 'Backup merged: +' + U.plural(addA, 'accountant') });
         const seen = new Set(db.log.map(e => e.ts + e.text)); (d.log || []).forEach(e => { if (!seen.has(e.ts + e.text)) db.log.push(e); }); db.log.sort((p, q) => (p.ts || '').localeCompare(q.ts || ''));
-        const mx = (arr, pre) => arr.reduce((m, x) => Math.max(m, parseInt(String(x.id).replace(/\D/g, ''), 10) || 0), 0);
+        // only plain numbered ids (C0042, W000123) move the counters — online ids like WK1AB2C… are not numbers
+        const mx = arr => arr.reduce((m, x) => { const g = /^[A-Z](\d+)$/.exec(String(x.id)); return g ? Math.max(m, +g[1]) : m; }, 0);
         db.meta.counters.client = Math.max(db.meta.counters.client, mx(db.clients)); db.meta.counters.wf = Math.max(db.meta.counters.wf, mx(db.workflows));
         Log.add(db, { act: 'restore', text: 'Backup merged: +' + addC + ' clients, ' + updC + ' updated; +' + addW + ' workflows, ' + updW + ' updated, ' + skipW + ' duplicates skipped' });
       });
@@ -5885,6 +5905,7 @@ const Importer = {
         h.close('ok');
       } });
     if (a !== 'ok') return;
+    await Cloud.prepare('client', st.rows.filter(r => r.status === 'ok' && !r.skip && !r.main).length); // several admins: reserve the numbers first
     Importer.commit(st);
   },
   bindGrid(h, st) {
@@ -6139,6 +6160,7 @@ const Act = {
   },
   'cloud-offline': () => Modal.confirm('Work offline on this computer?', '<p>The app switches to the separate offline copy kept in this browser. Changes there do <b>not</b> reach the online office or your staff. Switch back any time from More › Online office.</p>', { ok: 'Work offline' }).then(ok => { if (ok) { Cloud.leave(); Store.lsSet('of.mode', 'real'); location.hash = ''; location.reload(); } }),
   'cloud-retry': () => { Cloud.push(); Cloud.pull(); },
+  'cloud-reload': () => { Cloud.leave(); location.reload(); },
   'cloud-sql': () => U.copy(Cloud.SQL).then(ok => Toast.show(ok ? 'Setup script copied — paste it in Supabase › SQL Editor › New query and press Run' : 'Copy failed')),
   'hist-restore': el => HistUi.restore(+el.dataset.h),
   'hist-more': () => HistUi.load(true),
@@ -6434,6 +6456,11 @@ $$;
 create or replace function public.my_office() returns uuid language sql stable security definer set search_path = public as $$
   select office_id from public.members where id = auth.uid() and active
 $$;
+-- my office, only while it is switched on: a paused office (offices.active = false) can still be read and
+-- backed up by its people, but nothing can be changed
+create or replace function public.my_office_open() returns uuid language sql stable security definer set search_path = public as $$
+  select m.office_id from public.members m join public.offices o on o.id = m.office_id where m.id = auth.uid() and m.active and o.active
+$$;
 
 -- the office key, locked with the admin's Recovery Key (one per office)
 create table if not exists public.vault (
@@ -6531,7 +6558,7 @@ create index if not exists members_office on public.members(office_id);
 create or replace function public.stamp_record() returns trigger language plpgsql as $$
 begin
   new.at := clock_timestamp(); new.by := auth.uid();
-  if tg_op = 'UPDATE' then new.ver := old.ver + 1; new.id := old.id; new.office_id := old.office_id;
+  if tg_op = 'UPDATE' then new.ver := old.ver + 1; new.id := old.id; new.kind := old.kind; new.office_id := old.office_id;
   else new.ver := 1; new.office_id := public.my_office(); end if;
   return new;
 end $$;
@@ -6542,6 +6569,8 @@ create trigger records_stamp before insert or update on public.records for each 
 create or replace function public.keep_history() returns trigger language plpgsql security definer set search_path = public as $$
 declare o jsonb := to_jsonb(old); t timestamptz := clock_timestamp();
 begin
+  -- a whole office being removed: its versions go with it
+  if tg_op = 'DELETE' and not exists (select 1 from public.offices where id = (o ->> 'office_id')::uuid) then return null; end if;
   if tg_op = 'UPDATE' then
     if old.data is not distinct from new.data then return null; end if;
     t := coalesce((to_jsonb(new) ->> 'at')::timestamptz, t);
@@ -6570,23 +6599,31 @@ drop policy if exists vault_admin on public.vault;
 drop policy if exists hist_read on public.history;
 drop policy if exists office_read on public.offices;
 drop policy if exists office_edit on public.offices;
+drop policy if exists mem_add on public.members;
+drop policy if exists mem_edit on public.members;
+drop policy if exists mem_del on public.members;
+drop policy if exists vault_edit on public.vault;
 
 -- everyone sees only their own office. Staff never receive fee records; staff may add/update workflows and
 -- update clients (never blank them out); everything else is admin only
 create policy rec_read on public.records for select to authenticated
   using (office_id = public.my_office() and (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind <> 'fees')));
 create policy rec_add on public.records for insert to authenticated
-  with check (office_id = public.my_office() and (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind = 'wf')));
+  with check (office_id = public.my_office_open() and (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind = 'wf' and id like 'w:%')));
 create policy rec_edit on public.records for update to authenticated
-  using (office_id = public.my_office() and (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind in ('wf', 'client'))))
-  with check (office_id = public.my_office() and (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind in ('wf', 'client') and data <> '')));
+  using (office_id = public.my_office_open() and (public.my_role() = 'admin' or (public.my_role() = 'staff' and kind in ('wf', 'client'))))
+  with check (office_id = public.my_office_open() and (public.my_role() = 'admin' or (public.my_role() = 'staff' and ((kind = 'wf' and id like 'w:%') or (kind = 'client' and id like 'c:%')) and data <> '')));
 create policy hist_read on public.history for select to authenticated using (office_id = public.my_office() and public.my_role() = 'admin');
 create policy log_read on public.logs for select to authenticated using (office_id = public.my_office());
-create policy log_add on public.logs for insert to authenticated with check (office_id = public.my_office() and by = auth.uid());
-create policy mem_admin on public.members for all to authenticated using (office_id = public.my_office() and public.my_role() = 'admin') with check (office_id = public.my_office() and public.my_role() = 'admin');
-create policy vault_admin on public.vault for all to authenticated using (office_id = public.my_office() and public.my_role() = 'admin') with check (office_id = public.my_office() and public.my_role() = 'admin');
+create policy log_add on public.logs for insert to authenticated with check (office_id = public.my_office_open() and by = auth.uid());
+create policy mem_admin on public.members for select to authenticated using (office_id = public.my_office() and public.my_role() = 'admin');
+create policy mem_add on public.members for insert to authenticated with check (office_id = public.my_office_open() and public.my_role() = 'admin');
+create policy mem_edit on public.members for update to authenticated using (office_id = public.my_office_open() and public.my_role() = 'admin') with check (office_id = public.my_office_open() and public.my_role() = 'admin');
+create policy mem_del on public.members for delete to authenticated using (office_id = public.my_office_open() and public.my_role() = 'admin');
+create policy vault_admin on public.vault for select to authenticated using (office_id = public.my_office() and public.my_role() = 'admin');
+create policy vault_edit on public.vault for update to authenticated using (office_id = public.my_office_open() and public.my_role() = 'admin') with check (office_id = public.my_office_open() and public.my_role() = 'admin');
 create policy office_read on public.offices for select to authenticated using (id = public.my_office());
-create policy office_edit on public.offices for update to authenticated using (id = public.my_office() and public.my_role() = 'admin') with check (id = public.my_office());
+create policy office_edit on public.offices for update to authenticated using (id = public.my_office_open() and public.my_role() = 'admin') with check (id = public.my_office_open());
 
 -- names of everyone in my office (for "who did what")
 create or replace function public.team() returns table(id uuid, name text, role text, active boolean)
@@ -6595,9 +6632,9 @@ language sql stable security definer set search_path = public as $$
 $$;
 -- my own locked key, and my office
 drop function if exists public.my_key();
-create function public.my_key() returns table(name text, role text, active boolean, kwrap text, ksalt text, iwrap text, isalt text, office_id uuid, firm text)
+create function public.my_key() returns table(name text, role text, active boolean, kwrap text, ksalt text, iwrap text, isalt text, office_id uuid, firm text, office_active boolean)
 language sql stable security definer set search_path = public as $$
-  select m.name, m.role, m.active, m.kwrap, m.ksalt, m.iwrap, m.isalt, m.office_id, o.name from public.members m left join public.offices o on o.id = m.office_id where m.id = auth.uid()
+  select m.name, m.role, m.active, m.kwrap, m.ksalt, m.iwrap, m.isalt, m.office_id, o.name, coalesce(o.active, true) from public.members m left join public.offices o on o.id = m.office_id where m.id = auth.uid()
 $$;
 create or replace function public.set_my_key(p_wrap text, p_salt text) returns void
 language sql security definer set search_path = public as $$
@@ -6634,13 +6671,36 @@ language plpgsql security definer set search_path = public, extensions as $$
 declare uid uuid;
 begin
   if public.my_role() is distinct from 'admin' then raise exception 'Only the admin can reset a login'; end if;
+  if public.my_office_open() is null then raise exception 'This office is paused by the service provider — logins cannot be added or reset.'; end if;
   select id into uid from auth.users where lower(email) = lower(p_email);
   if uid is null then return null; end if;
   if exists (select 1 from public.members where id = uid and office_id is distinct from public.my_office()) then
     raise exception 'This email is already used by another office. Use a different email address.';
   end if;
-  update auth.users set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')), updated_at = now() where id = uid;
+  -- the admin vouches for the person, so their email counts as confirmed (needed when "Confirm email" is on)
+  update auth.users set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')), email_confirmed_at = coalesce(email_confirmed_at, now()), updated_at = now() where id = uid;
   return uid;
+end $$;
+
+-- numbers for new clients and accountants when an office has more than one admin: each number is handed out
+-- once, so two admins adding a client at the same moment never get the same number
+create table if not exists public.counters (
+  office_id uuid not null references public.offices(id) on delete cascade,
+  kind text not null,
+  n integer not null default 0,
+  primary key (office_id, kind)
+);
+alter table public.counters enable row level security;
+create or replace function public.take_numbers(p_kind text, p_count integer, p_floor integer) returns integer
+language plpgsql security definer set search_path = public as $$
+declare o uuid := public.my_office_open(); r integer;
+begin
+  if o is null or public.my_role() is distinct from 'admin' then raise exception 'Only the admin can add clients'; end if;
+  if p_kind not in ('client', 'acct') or coalesce(p_count, 0) < 1 or p_count > 5000 then raise exception 'Invalid request'; end if;
+  insert into public.counters(office_id, kind, n) values (o, p_kind, greatest(coalesce(p_floor, 0), 0) + p_count)
+  on conflict (office_id, kind) do update set n = greatest(public.counters.n, coalesce(p_floor, 0)) + p_count
+  returning n into r;
+  return r - p_count + 1;
 end $$;
 
 -- the admin may tidy away versions older than the chosen period; never anything from the last 2 months (60 days), whatever is asked
@@ -6654,8 +6714,8 @@ begin
   return n;
 end $$;
 
-revoke execute on function public.team(), public.my_key(), public.set_my_key(text, text), public.claim_admin(text, text, text, text, text), public.create_office(text, text, text, text, text, text), public.admin_reset(text, text), public.prune_history(integer) from public, anon;
-grant execute on function public.my_role(), public.my_office(), public.team(), public.my_key(), public.set_my_key(text, text), public.claim_admin(text, text, text, text, text), public.create_office(text, text, text, text, text, text), public.admin_reset(text, text), public.prune_history(integer) to authenticated;
+revoke execute on function public.team(), public.my_key(), public.set_my_key(text, text), public.claim_admin(text, text, text, text, text), public.create_office(text, text, text, text, text, text), public.admin_reset(text, text), public.prune_history(integer), public.take_numbers(text, integer, integer) from public, anon;
+grant execute on function public.my_role(), public.my_office(), public.my_office_open(), public.team(), public.my_key(), public.set_my_key(text, text), public.claim_admin(text, text, text, text, text), public.create_office(text, text, text, text, text, text), public.admin_reset(text, text), public.prune_history(integer), public.take_numbers(text, integer, integer) to authenticated;
 
 -- table access for signed-in users (newer Supabase projects no longer give this automatically).
 -- The access rules above still decide which rows each person may see or change; logged-out visitors get nothing.
@@ -6672,10 +6732,13 @@ revoke delete, truncate on public.records, public.logs, public.history from auth
 revoke insert, update on public.history from authenticated;
 revoke update on public.logs from authenticated;
 revoke insert, delete, truncate on public.offices from authenticated;
-revoke all on public.offices, public.records, public.logs, public.members, public.vault, public.history from anon;
+revoke all on public.offices, public.records, public.logs, public.members, public.vault, public.history, public.counters from anon;
+revoke all on public.counters from authenticated;   -- only take_numbers() touches it
 
 -- for whoever runs the database: how many firms use it, and how much (no client data — counts only).
 -- Read it in Supabase › SQL Editor:  select * from public.office_usage order by last_change desc nulls last;
+-- Pause an office (its people can still open it and take a backup, but change nothing):
+--   update public.offices set active = false where name = 'Firm name';      (true switches it on again)
 create or replace view public.office_usage as
   select o.id, o.name, o.plan, o.active, o.created_at,
     (select count(*) from public.members m where m.office_id = o.id and m.active) as people,
@@ -6742,11 +6805,36 @@ const Cloud = (() => {
       if (!r.ok) return null; const j = await r.json();
       const url = cleanUrl(j && j.url), key = String((j && j.key) || '').trim();
       if (!okUrl(url) || key.length < 20 || /PASTE|YOUR/i.test(url + key)) return null;
-      service = { url, key, name: String(j.name || '') };
+      // captcha: the Cloudflare Turnstile site key, when Supabase › Authentication › Attack Protection has CAPTCHA on
+      // contact: how firms reach the provider (shown when an office is paused)
+      service = { url, key, name: String(j.name || ''), captcha: String(j.captcha || '').trim(), contact: String(j.contact || '').trim() };
+      if (/PASTE|YOUR/i.test(service.captcha)) service.captcha = '';
     } catch (e) { service = null; }
     return service;
   }
   const useService = () => { cfg = Object.assign({}, cfg && cfg.email ? { email: cfg.email } : {}, { url: service.url, key: service.key, svc: true }); saveCfg(cfg); };
+
+  /* ---------- the security check (Cloudflare Turnstile CAPTCHA) on sign-up and sign-in, when service.json names
+     a site key. It stops robots creating offices in bulk; people usually see nothing, sometimes a tick box. ---------- */
+  let capP = null, capTest = null;
+  function capLoad() {
+    if (window.turnstile) return Promise.resolve(); if (capP) return capP;
+    capP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.async = true;
+      s.onload = () => res(); s.onerror = () => { capP = null; rej(new Error('The security check could not load — check the internet connection and try again.')); }; document.head.appendChild(s); });
+    return capP;
+  }
+  async function capToken() {
+    const site = service && service.captcha; if (!site || !cfg || cfg.url !== service.url) return null;
+    if (capTest) return capTest();
+    await capLoad();
+    return new Promise((res, rej) => {
+      const box = document.createElement('div'); box.className = 'captcha-box'; document.body.appendChild(box);
+      let id = null, t = null; const done = () => { clearTimeout(t); try { if (id != null) window.turnstile.remove(id); } catch (e) {} box.remove(); };
+      t = setTimeout(() => { done(); rej(new Error('The security check did not finish — please try again.')); }, 120000);
+      try { id = window.turnstile.render(box, { sitekey: site, appearance: 'interaction-only', callback: tok => { done(); res(tok); }, 'error-callback': () => { done(); rej(new Error('The security check failed — please try again.')); } }); }
+      catch (e) { done(); rej(new Error('The security check could not start — please reload the page.')); }
+    });
+  }
 
   /* ---------- server calls (Supabase REST, no library) ---------- */
   async function http(path, o = {}) {
@@ -6766,20 +6854,102 @@ const Cloud = (() => {
   const rest = (p, o) => http('/rest/v1/' + p, o);
   const rpc = (fn, args) => rest('rpc/' + fn, { method: 'POST', body: args || {} });
   const authReq = (p, body, o) => http('/auth/v1/' + p, Object.assign({ method: 'POST', body, anon: true }, o || {}));
-  function setSess(j) { sess = { access_token: j.access_token, refresh_token: j.refresh_token, exp: Math.floor(Date.now() / 1000) + (j.expires_in || 3600), user: j.user || {} }; }
+  // sign-up, password sign-in and "send again" carry the security check when the service has one
+  async function authCap(p, body, o) { const t = await capToken(); return authReq(p, t ? Object.assign({}, body, { gotrue_meta_security: { captcha_token: t } }) : body, o); }
+  const backTo = () => '?redirect_to=' + encodeURIComponent(appUrl()); // where the "confirm your email" link opens
+  function setSess(j) { sess = { access_token: j.access_token, refresh_token: j.refresh_token, exp: Math.floor(Date.now() / 1000) + (j.expires_in || 3600), user: j.user || {} }; if (remOn) remSave(); }
   async function refresh() {
+    // "keep me signed in": another tab may already have renewed the session — always continue from the newest one
+    if (remOn) { const r = await remRead(); if (r && r.rt && me && r.uid === me.id) sess.refresh_token = r.rt; }
     try { setSess(await authReq('token?grant_type=refresh_token', { refresh_token: sess.refresh_token })); }
-    catch (e) { if (e.net) throw e; sess = null; const x = new Error('Your session ended — sign in again'); x.status = 401; throw x; }
+    catch (e) { if (e.net) throw e; sess = null; if (remOn) remClear(); const x = new Error('Your session ended — sign in again'); x.status = 401; throw x; }
   }
   async function signIn(email, pw) {
-    try { setSess(await authReq('token?grant_type=password', { email, password: pw })); return pw; }
-    catch (e) { const n = normCode(pw); if (e.status === 400 && n !== pw && n.length >= 12) { setSess(await authReq('token?grant_type=password', { email, password: n })); return n; } throw e; }
+    try { setSess(await authCap('token?grant_type=password', { email, password: pw })); return pw; }
+    catch (e) { const n = normCode(pw); if (e.status === 400 && n !== pw && n.length >= 12) { setSess(await authCap('token?grant_type=password', { email, password: n })); return n; } throw e; }
   }
   async function useKey(r) { raw = r; key = await crypto.subtle.importKey('raw', r, 'AES-GCM', false, ['encrypt', 'decrypt']); }
   const enc = async json => 'v1.' + await seal(key, te.encode(json));
   const dec = async s => s ? JSON.parse(td.decode(await unseal(key, s.slice(3)))) : null;
   async function fetchAll(path) { const out = []; for (let off = 0; ; off += 1000) { const r = await rest(path + '&limit=1000&offset=' + off); out.push(...r); if (r.length < 1000) return out; } }
   const inList = ids => 'in.(' + ids.map(i => '"' + i + '"').join(',') + ')';
+
+  /* ---------- this computer: "keep me signed in" and the offline copy ----------
+     Both live in this browser's own database. The sign-in is sealed with a key the browser creates and never lets
+     out (it cannot be copied to another computer); the offline copy is the office data exactly as the server keeps
+     it — encrypted — and opens with the person's password, or by itself when "keep me signed in" is on. */
+  const DEV = 'officeflow-device', REM_DAYS = 30;
+  let remOn = false, remUntil = 0, keepMe = false, encRows = new Map(), encLogs = [], cacheT = null, offlineView = false, offlineAt = '';
+  function devDb() { return new Promise((res, rej) => { const r = indexedDB.open(DEV, 1); r.onupgradeneeded = () => { r.result.createObjectStore('k'); r.result.createObjectStore('c'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+  async function devGet(st, k) { try { const d = await devDb(); return await new Promise(res => { const q = d.transaction(st).objectStore(st).get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); }); } catch (e) { return undefined; } }
+  async function devPut(st, k, v) { try { const d = await devDb(); await new Promise((res, rej) => { const tx = d.transaction(st, 'readwrite'); if (v === undefined) tx.objectStore(st).delete(k); else tx.objectStore(st).put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); return true; } catch (e) { return false; } }
+  async function devKey() { let k = await devGet('k', 'dev'); if (!k) { k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); await devPut('k', 'dev', k); } return k; }
+  async function remSave() { if (!remOn || !sess || !raw || !me || !me.id) return; try { await devPut('k', 'rem', await seal(await devKey(), te.encode(JSON.stringify({ uid: me.id, email: me.email, office: me.office || null, rt: sess.refresh_token, k: b64(raw), until: remUntil })))); } catch (e) {} }
+  async function remRead() { try { const s = await devGet('k', 'rem'); return s ? JSON.parse(td.decode(await unseal(await devKey(), s))) : null; } catch (e) { return null; } }
+  async function remClear() { remOn = false; remUntil = 0; await devPut('k', 'rem', undefined); }
+  const cacheId = e => String(e || '').toLowerCase();
+  function keepEnc(r) { if (!r || !r.id) return; const o = encRows.get(r.id); if (!o || !(o.ver > r.ver)) encRows.set(r.id, { id: r.id, kind: r.kind, data: r.data || '', ver: r.ver, at: r.at || '' }); }
+  function cacheLater() { if (offlineView || !me || !me.kw || !me.email) return; clearTimeout(cacheT); cacheT = setTimeout(cacheSave, 3000); }
+  async function cacheSave() {
+    if (offlineView || !me || !me.kw || !me.email) return;
+    await devPut('c', cacheId(me.email), { at: new Date().toISOString(), email: me.email, me: { id: me.id, name: me.name, role: me.role, office: me.office, firm: me.firm }, kwrap: me.kw.kwrap, ksalt: me.kw.ksalt, rows: [...encRows.values()], logs: encLogs.slice(-3000) });
+  }
+  const cacheClear = email => devPut('c', cacheId(email), undefined);
+  // open the copy kept on this computer, read-only (no connection, or the online office is down)
+  async function openOffline(r, c) {
+    if (!c || !Array.isArray(c.rows)) return false;
+    let k; try { k = await crypto.subtle.importKey('raw', r, 'AES-GCM', false, ['encrypt', 'decrypt']); } catch (e) { return false; }
+    const was = key; key = k; const objs = new Map();
+    for (const x of c.rows) { if (!x.data) continue; try { objs.set(x.id, { kind: x.kind, obj: await dec(x.data) }); } catch (e) {} }
+    if (!objs.size && c.rows.some(x => x.data)) { key = was; return false; } // not this office's key
+    raw = r; const log = []; for (const s of c.logs || []) { try { const e = await dec(s); if (e) log.push(e); } catch (e) {} }
+    log.sort((p, q) => (p.ts || '').localeCompare(q.ts || ''));
+    me = Object.assign({}, c.me, { email: c.email }); offlineView = true; offlineAt = c.at || ''; sess = null;
+    (await devGet('k', 'team') || []).forEach(([i, n]) => team.set(i, n));
+    const db = Store.normalise(assemble(objs, log)); db.mode = 'cloud';
+    hold = db; closeGate(); if (gateDone) { const d = gateDone; gateDone = null; d(true); }
+    return true;
+  }
+  async function offlineWithPw(email, pw) {
+    const c = await devGet('c', cacheId(email)); if (!c) return false;
+    const r = await unwrap(c.kwrap, c.ksalt, pw);
+    if (!r) throw new Error('No connection to the online office — and that password does not open the copy kept on this computer.');
+    return openOffline(r, c);
+  }
+  // "keep me signed in": open the office without the password (30 days from the last time it was typed)
+  async function autoSignIn() {
+    const r = await remRead(); if (!r) return false;
+    if (!r.until || r.until < Date.now() || !r.rt || !r.k) { await remClear(); return false; }
+    screen({ title: 'Opening your office…', sub: 'Signing in on this computer.' });
+    remOn = true; remUntil = r.until; me = { id: r.uid, email: r.email };
+    sess = { access_token: '', refresh_token: r.rt, exp: 0, user: { id: r.uid, email: r.email } };
+    try { await refresh(); }
+    catch (e) { sess = null; if (e.net) { remOn = false; if (await openOffline(unb64(r.k), await devGet('c', cacheId(r.email)))) return true; } else await remClear(); me = null; return false; }
+    try {
+      const [k] = await rpc('my_key');
+      if (!k || !k.active || !k.kwrap || (r.office && k.office_id && r.office !== k.office_id)) { if (!k || !k.active) await cacheClear(r.email); await remClear(); sess = null; me = null; return false; }
+      me = { id: sess.user.id || r.uid, email: sess.user.email || r.email, name: k.name, role: k.role, office: k.office_id || null, firm: k.firm || '', paused: k.office_active === false, kw: { kwrap: k.kwrap, ksalt: k.ksalt } };
+      cfg.email = me.email; saveCfg(cfg);
+      await useKey(unb64(r.k)); await enter(); return true;
+    } catch (e) { if (e.net && await openOffline(unb64(r.k), await devGet('c', cacheId(r.email)))) return true; sess = null; me = null; return false; }
+  }
+
+  /* ---------- numbers for new clients / accountants when the office has more than one admin ---------- */
+  const pool = { client: [], acct: [] }; let admins = 1;
+  async function prepare(kind, n = 1) {
+    if (Store.mode !== 'cloud' || !me || me.role !== 'admin' || admins < 2 || offlineView || me.paused || !pool[kind]) return;
+    const need = n - pool[kind].length; if (need <= 0) return;
+    try { const first = await rpc('take_numbers', { p_kind: kind, p_count: need, p_floor: Math.max(+(Store.db.meta.counters[kind] || 0), ...pool[kind]) }); if (first > 0) for (let i = 0; i < need; i++) pool[kind].push(first + i); } catch (e) {}
+  }
+  const takeNumber = kind => pool[kind] && pool[kind].length ? pool[kind].shift() : 0;
+  /* ---------- a paused office (the provider switched it off): everything opens, nothing changes ---------- */
+  const lockWhy = () => offlineView ? 'Offline — this is the copy kept on this computer' + (offlineAt ? ' (saved ' + new Date(offlineAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ')' : '') + '. You can look and take a backup; changes can be made once the online office is reachable again.'
+    : me && me.paused ? 'This office is paused by the service provider. You can open everything and take a backup, but changes cannot be saved.' + (service && service.contact ? ' Contact: ' + service.contact + '.' : '') : '';
+  async function checkPaused() {
+    if (!me || me.paused) return !!(me && me.paused);
+    try { const [k] = await rpc('my_key'); if (k && k.office_active === false) { me.paused = true; err = ''; dirty = false; Store.lock(lockWhy()); if (typeof UI !== 'undefined') UI.render(); return true; } } catch (e) {}
+    return false;
+  }
 
   /* ---------- the office data <-> encrypted records ---------- */
   // one record per client / workflow / accountant, fees of a referred client apart (admin only), and the shared settings
@@ -6830,6 +7000,7 @@ const Cloud = (() => {
   async function applyRows(rows) {
     const db = Store.db, cur = split(db), applied = [], clash = [];
     const objs = await Promise.all(rows.map(r => r.data ? dec(r.data).catch(() => undefined) : null));
+    rows.forEach(keepEnc); cacheLater();
     rows.forEach((r, i) => {
       if (r.at > lastAt) lastAt = r.at;
       if (objs[i] === undefined) return; // unreadable: keep what this screen has
@@ -6850,10 +7021,10 @@ const Cloud = (() => {
   async function pullOnce() {
     if (Store.mode !== 'cloud' || !key) return;
     const since = lastAt ? new Date(Date.parse(lastAt) - 30000).toISOString() : '';
-    const rows = await fetchAll('records?select=id,kind,data,ver,at&order=at.asc' + (since ? '&at=gte.' + encodeURIComponent(since) : ''));
+    const rows = await fetchAll('records?select=id,kind,data,ver,at&order=at.asc,id.asc' + (since ? '&at=gte.' + encodeURIComponent(since) : ''));
     await applyRows(rows);
     const lg = await rest('logs?select=n,data,by,at&n=gt.' + lastLog + '&order=n.asc&limit=2000'); let add = 0;
-    for (const r of lg) { lastLog = Math.max(lastLog, r.n); if (myLogN.has(r.n)) continue; let e; try { e = await dec(r.data); } catch (x) { continue; } if (!e) continue; const k = logKey(e); if (sentLogs.has(k)) continue; sentLogs.add(k); Store.db.log.push(e); add++; }
+    for (const r of lg) { lastLog = Math.max(lastLog, r.n); if (myLogN.has(r.n)) continue; encLogs.push(r.data); let e; try { e = await dec(r.data); } catch (x) { continue; } if (!e) continue; const k = logKey(e); if (sentLogs.has(k)) continue; sentLogs.add(k); Store.db.log.push(e); add++; }
     if (add) { Store.db.log.sort((p, q) => (p.ts || '').localeCompare(q.ts || '')); Store.touch(true); }
   }
   async function pushOnce() {
@@ -6865,14 +7036,16 @@ const Cloud = (() => {
     const denied = [], clash = [];
     for (let i = 0; i < ins.length; i += 100) {
       const part = ins.slice(i, i + 100), rows = await Promise.all(part.map(async x => ({ id: x.id, kind: x.kind, data: await enc(x.j) })));
-      try { const res = await rest('records?select=id,kind,ver', { method: 'POST', body: rows, headers: { Prefer: 'return=representation' } }); res.forEach(r => base.set(r.id, { kind: r.kind, ver: r.ver, json: part.find(p => p.id === r.id).j })); }
+      try { const res = await rest('records?select=id,kind,ver', { method: 'POST', body: rows, headers: { Prefer: 'return=representation' } }); res.forEach(r => { base.set(r.id, { kind: r.kind, ver: r.ver, json: part.find(p => p.id === r.id).j }); keepEnc({ id: r.id, kind: r.kind, ver: r.ver, data: (rows.find(x => x.id === r.id) || {}).data }); }); }
       catch (e) { if (e.status === 409) clash.push(...part.map(p => p.id)); else if (!e.setup && me && me.role !== 'admin' && (e.code === '42501' || e.status === 403)) denied.push(...part.map(p => p.id)); else throw e; }
       busy = i;
     }
     for (const x of ups) {
-      const res = await rest('records?select=id,ver&id=eq.' + encodeURIComponent(x.id) + '&ver=eq.' + x.ver, { method: 'PATCH', body: { data: x.j == null ? '' : await enc(x.j) }, headers: { Prefer: 'return=representation' } });
-      if (res && res.length) base.set(x.id, { kind: x.kind, ver: res[0].ver, json: x.j }); else clash.push(x.id);
+      const data = x.j == null ? '' : await enc(x.j);
+      const res = await rest('records?select=id,ver&id=eq.' + encodeURIComponent(x.id) + '&ver=eq.' + x.ver, { method: 'PATCH', body: { data }, headers: { Prefer: 'return=representation' } });
+      if (res && res.length) { base.set(x.id, { kind: x.kind, ver: res[0].ver, json: x.j }); keepEnc({ id: x.id, kind: x.kind, ver: res[0].ver, data }); } else clash.push(x.id);
     }
+    if (denied.length && await checkPaused()) return; // the provider paused the office: nothing more to try
     if (clash.length) { // changed meanwhile by someone else — or a change these rights do not allow
       const rows = await rest('records?select=id,kind,data,ver,at&id=' + encodeURIComponent(inList(clash)));
       const newer = rows.filter(r => !base.get(r.id) || r.ver > base.get(r.id).ver);
@@ -6889,15 +7062,17 @@ const Cloud = (() => {
     for (let i = 0; i < nl.length; i += 200) {
       const part = nl.slice(i, i + 200), rows = await Promise.all(part.map(async e => ({ data: await enc(JSON.stringify(e)) })));
       const res = await rest('logs?select=n', { method: 'POST', body: rows, headers: { Prefer: 'return=representation' } });
-      res.forEach(r => myLogN.add(r.n)); part.forEach(e => sentLogs.add(logKey(e)));
+      res.forEach(r => myLogN.add(r.n)); part.forEach(e => sentLogs.add(logKey(e))); rows.forEach(r => encLogs.push(r.data));
     }
-    busy = 0;
+    busy = 0; cacheLater();
   }
   function serial(fn) { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; }
   async function guarded(fn) {
     try { await fn(); err = ''; offline = false; lastSync = new Date(); }
-    catch (e) { err = e.message || String(e); offline = !!e.net; dirty = true; clearTimeout(retryT); retryT = setTimeout(() => push(), e.net ? 15000 : 30000);
-      if (e.status === 401) { clearTimeout(retryT); relogin(); } }
+    catch (e) {
+      if (!e.net && (e.status === 403 || e.code === '42501' || /refused to save/.test(e.message || '')) && await checkPaused()) { err = ''; offline = false; dirty = false; }
+      else { err = e.message || String(e); offline = !!e.net; dirty = true; clearTimeout(retryT); retryT = setTimeout(() => push(), e.net ? 15000 : 30000);
+        if (e.status === 401) { clearTimeout(retryT); relogin(); } } }
     if (typeof UI !== 'undefined') { const el = $('#savedInd'); if (el) el.textContent = statusText(); UI.renderBanner(); }
   }
   function push() { dirty = true; if (pushQueued) return chain; pushQueued = true; return serial(() => { pushQueued = false; return guarded(pushOnce); }); }
@@ -6905,10 +7080,12 @@ const Cloud = (() => {
   function startPolling() {
     clearInterval(pollT); pollT = setInterval(() => { if (document.visibilityState === 'visible' && sess) pull(); }, POLL);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sess && Store.mode === 'cloud') pull(); });
-    window.addEventListener('online', () => { if (sess) push(); });
+    window.addEventListener('online', () => { if (offlineView) { leaving = true; location.reload(); } else if (sess) push(); });
     window.addEventListener('beforeunload', e => { if (!leaving && Store.mode === 'cloud' && (dirty || pushQueued)) { e.preventDefault(); e.returnValue = ''; } });
   }
   function statusText() {
+    if (offlineView) return 'Offline copy · read-only';
+    if (me && me.paused) return 'Office paused · read-only';
     if (offline) return 'Offline — changes are kept and saved online when the connection returns';
     if (err) return 'Not saved online — ' + err;
     if (dirty || pushQueued) return 'Saving online…';
@@ -6984,11 +7161,31 @@ const Cloud = (() => {
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email address');
         if (pw.length < 10) throw new Error('Use a password of at least 10 characters'); if (pw !== v('pw2')) throw new Error('The two passwords do not match');
         if (!gateEl().querySelector('[name=terms]').checked) throw new Error('Tick the box to accept the terms');
-        const rk = await createOffice({ firm, name, email, pw });
+        Store.lsSet('of.pending', JSON.stringify({ firm, name, email }));
+        let rk; try { rk = await createOffice({ firm, name, email, pw }); } catch (e) { if (e.confirm) return confirmScreen(); throw e; }
         Store.lsSet('of.mode', 'cloud'); fresh = { firm, name, email };
         keyScreen(rk);
       },
       links: [['back', 'Back']], link: k => { if (k === 'back') welcomeSvc(); } });
+  }
+  // a firm that is creating its office (kept until the office exists — never the password)
+  const pending = () => { try { return JSON.parse(Store.lsGet('of.pending', '') || 'null'); } catch (e) { return null; } };
+  // "Confirm email" is on in Supabase: the new admin opens the link in the email, then comes back here
+  function confirmScreen(msgText, tone) {
+    const p = pending(); if (!p) return createScreen();
+    screen({ title: 'Confirm your email', sub: 'We have sent a link to <b>' + E(p.email) + '</b>. Open it (look in the spam folder too), then come back here and continue.', msg: msgText, tone,
+      body: fld('pw', 'Your password (the one you just chose)', 'password', ' autocomplete="current-password"'), btn: 'I have confirmed — continue', busy: 'Creating your office…',
+      submit: async v => {
+        if (!v('pw')) throw new Error('Enter your password');
+        let rk; try { rk = await createOffice({ firm: p.firm, name: p.name, email: p.email, pw: v('pw'), again: true }); }
+        catch (e) { if (e.confirm) throw new Error('The email is not confirmed yet. Open the link in the email first (it may be in spam), then try again.'); throw e; }
+        Store.lsSet('of.mode', 'cloud'); fresh = p; keyScreen(rk);
+      },
+      links: [['resend', 'Send the email again'], ['back', 'Start again']],
+      link: async (k, msg) => {
+        if (k === 'back') { Store.lsSet('of.pending', ''); return createScreen(); }
+        if (k === 'resend') { try { await authCap('resend' + backTo(), { type: 'signup', email: p.email }); msg('Sent again to ' + p.email + '. It can take a minute — look in spam too.', 'ok'); } catch (e) { msg(e.message); } }
+      } });
   }
   function keyScreen(rk) {
     screen({ title: 'Your Recovery Key', sub: 'Write it down and keep it with your important papers.',
@@ -7016,16 +7213,25 @@ const Cloud = (() => {
   function login(msgText, tone) {
     if (!cfg || !cfg.url) return connect();
     screen({ title: 'Sign in', sub: 'Use the email and password your office gave you.', msg: msgText, tone,
-      body: fld('email', 'Email', 'email', ' autocomplete="username" value="' + E(cfg.email || '') + '"') + fld('pw', 'Password', 'password', ' autocomplete="current-password"'), btn: 'Sign in', busy: 'Signing in…',
+      body: fld('email', 'Email', 'email', ' autocomplete="username" value="' + E(cfg.email || '') + '"') + fld('pw', 'Password', 'password', ' autocomplete="current-password"') +
+        '<label class="row small" style="gap:8px;align-items:flex-start;margin:2px 0 12px;cursor:pointer"><input type="checkbox" name="keep" style="margin-top:3px"' + (Store.lsGet('of.keepPref', '') ? ' checked' : '') + '><span>Keep me signed in on this computer for ' + REM_DAYS + ' days <span class="muted">(not on a shared computer)</span></span></label>', btn: 'Sign in', busy: 'Signing in…',
       submit: async (v, msg) => {
         const email = v('email').trim().toLowerCase(); if (!email || !v('pw')) throw new Error('Enter your email and password');
-        let pw; try { pw = await signIn(email, v('pw')); } catch (e) { if (e.net) throw e; throw new Error(/confirm/i.test(e.message) ? 'This email is not confirmed yet. Ask the admin to reset your login.' : 'Email or password is not correct. Forgot it? Ask the admin to reset your login.'); }
+        keepMe = !!gateEl().querySelector('[name=keep]').checked; Store.lsSet('of.keepPref', keepMe ? '1' : '');
+        let pw; try { pw = await signIn(email, v('pw')); } catch (e) {
+          if (e.net) { msg('No connection — opening the copy kept on this computer…', 'ok'); if (await offlineWithPw(email, v('pw'))) return; throw e; }
+          if (/captcha/i.test(e.message)) throw new Error('The security check did not pass. Reload the page and try again.');
+          if (/confirm/i.test(e.message)) { const p = pending(); if (p && p.email === email) return confirmScreen('Your email is not confirmed yet. Open the link we emailed you, then continue here.'); throw new Error('This email is not confirmed yet. Open the confirmation link we emailed you (look in spam too) — or ask your admin to reset your login.'); }
+          throw new Error('Email or password is not correct. Forgot it? Ask the admin to reset your login.'); }
         cfg.email = email; saveCfg(cfg);
         msg('Unlocking your office data…', 'ok');
         const st = await unlock(pw);
         if (st === 'ok') return enter();
         if (st === 'newpw') return newPassword();
         if (st === 'recovery') return recovery(pw);
+        // signed in after confirming the email, but the office was not created yet: finish it now
+        const p = pending(); if (st === 'none' && service && p && p.email === email) { const rk = await createOffice({ firm: p.firm, name: p.name, email, pw, again: true }); Store.lsSet('of.mode', 'cloud'); fresh = p; return keyScreen(rk); }
+        if (st === 'none' || st === 'inactive') cacheClear(email);
         sess = null;
         throw new Error(st === 'none' ? (cfg.svc ? 'This login does not belong to an office yet. Ask your admin to add you — or create your office (New here? Create my office).' + (moved ? ' The service moved to a new address: if your office was not brought across, create it again and restore your latest backup or server copy.' : '') : 'This login is not part of the office. Ask the admin to add you.') : st === 'inactive' ? 'Your access has been switched off by the admin.' : 'Your office key does not match this password. Ask the admin to reset your login.');
       },
@@ -7034,7 +7240,7 @@ const Cloud = (() => {
   }
   async function unlock(pw) {
     const [k] = await rpc('my_key'); if (!k) return 'none'; if (!k.active) return 'inactive';
-    me = { id: sess.user.id, email: sess.user.email || cfg.email, name: k.name, role: k.role, office: k.office_id || null, firm: k.firm || '' };
+    me = { id: sess.user.id, email: sess.user.email || cfg.email, name: k.name, role: k.role, office: k.office_id || null, firm: k.firm || '', paused: k.office_active === false, kw: k.kwrap ? { kwrap: k.kwrap, ksalt: k.ksalt } : null };
     if (k.firm && cfg.firm !== k.firm) { cfg.firm = k.firm; saveCfg(cfg); }
     let r = await unwrap(k.kwrap, k.ksalt, pw); if (r) { await useKey(r); return 'ok'; }
     if (k.iwrap) { r = await unwrap(k.iwrap, k.isalt, normCode(pw)); if (r) { await useKey(r); return 'newpw'; } }
@@ -7045,7 +7251,7 @@ const Cloud = (() => {
       body: fld('p1', 'New password', 'password', ' autocomplete="new-password"') + fld('p2', 'Repeat new password', 'password', ' autocomplete="new-password"'), btn: 'Save and continue',
       submit: async v => { const p = v('p1'); if (p.length < 8) throw new Error('Use at least 8 characters'); if (p !== v('p2')) throw new Error('The two passwords do not match'); await setPassword(p); enter(); } });
   }
-  async function setPassword(p) { await http('/auth/v1/user', { method: 'PUT', body: { password: p } }); const w = await wrap(raw, p); await rpc('set_my_key', { p_wrap: w.wrap, p_salt: w.salt }); }
+  async function setPassword(p) { await http('/auth/v1/user', { method: 'PUT', body: { password: p } }); const w = await wrap(raw, p); await rpc('set_my_key', { p_wrap: w.wrap, p_salt: w.salt }); if (me) { me.kw = { kwrap: w.wrap, ksalt: w.salt }; cacheLater(); } }
   function recovery(pw) {
     screen({ title: 'Enter your Recovery Key', sub: 'Your password changed, so the office key must be unlocked once with the Recovery Key you wrote down when the online office was set up.',
       body: fld('rk', 'Recovery Key', 'text', ' autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"'), btn: 'Unlock',
@@ -7059,8 +7265,12 @@ const Cloud = (() => {
       Object.assign(db.settings, { firm: fresh.firm || db.settings.firm, caName: fresh.name || db.settings.caName, email: fresh.email || db.settings.email }); db.meta.setupDone = false;
     }
     fresh = null;
+    // "keep me signed in" (ticked on the sign-in screen): 30 days from now; the offline copy follows the data
+    if (keepMe) { keepMe = false; remOn = true; remUntil = Date.now() + REM_DAYS * 864e5; } else if (!remOn) remClear();
+    if (remOn) remSave();
+    Store.lsSet('of.pending', ''); cacheLater();
     // the firm name the service shows (usage list) follows the office settings
-    if (me && me.role === 'admin' && me.office && db.settings.firm && db.settings.firm !== me.firm) { const nm = String(db.settings.firm).slice(0, 200); rest('offices?id=eq.' + me.office, { method: 'PATCH', body: { name: nm } }).then(() => { me.firm = nm; }).catch(() => {}); }
+    if (me && me.role === 'admin' && me.office && !me.paused && db.settings.firm && db.settings.firm !== me.firm) { const nm = String(db.settings.firm).slice(0, 200); rest('offices?id=eq.' + me.office, { method: 'PATCH', body: { name: nm } }).then(() => { me.firm = nm; }).catch(() => {}); }
     hold = db; closeGate();
     if (gateDone) { const d = gateDone; gateDone = null; d(true); }
     if (me && me.role === 'admin') checkHistory().then(() => { if (typeof UI !== 'undefined' && Store.mode === 'cloud') UI.renderBanner();
@@ -7071,14 +7281,16 @@ const Cloud = (() => {
   }
   let hold = null, fresh = null;
   async function loadOffice() {
-    base = new Map(); fees = new Map(); sentLogs = new Set(); myLogN = new Set(); lastAt = ''; lastLog = 0;
-    try { (await rpc('team')).forEach(t => team.set(t.id, t.name)); } catch (e) {}
+    base = new Map(); fees = new Map(); sentLogs = new Set(); myLogN = new Set(); lastAt = ''; lastLog = 0; encRows = new Map(); encLogs = [];
+    try { const tm = await rpc('team'); tm.forEach(t => team.set(t.id, t.name)); admins = tm.filter(t => t.role === 'admin' && t.active !== false).length; devPut('k', 'team', [...team]); } catch (e) {}
     const rows = await fetchAll('records?select=id,kind,data,ver,at&order=id.asc');
+    rows.forEach(keepEnc);
     // a record that cannot be decrypted (damaged outside the app) is left out instead of stopping the whole office; the admin can bring back its last good version
     let bad = 0; const objs = new Map(), plain = await Promise.all(rows.map(r => r.data ? dec(r.data).catch(() => { bad++; return null; }) : null));
     rows.forEach((r, i) => { if (r.at > lastAt) lastAt = r.at; base.set(r.id, { kind: r.kind, ver: r.ver, json: null }); if (plain[i]) objs.set(r.id, { kind: r.kind, obj: plain[i] }); });
     if (bad) setTimeout(() => Toast.err(bad + ' record(s) in the online office could not be read. ' + (me && me.role === 'admin' ? 'Open More › Version history to bring back the last good version.' : 'Please tell the admin.')), 2000);
     const lg = await rest('logs?select=n,data&order=n.desc&limit=5000'), log = [];
+    encLogs = lg.slice(0, 3000).map(r => r.data).reverse();
     const lp = await Promise.all(lg.map(r => dec(r.data).catch(() => null))); lg.forEach((r, i) => { lastLog = Math.max(lastLog, r.n); if (!lp[i]) return; log.push(lp[i]); sentLogs.add(logKey(lp[i])); });
     log.sort((p, q) => (p.ts || '').localeCompare(q.ts || ''));
     const db = Store.normalise(assemble(objs, log)); db.mode = 'cloud';
@@ -7094,6 +7306,7 @@ const Cloud = (() => {
   }
   async function signOut() {
     try { if (sess) await authReq('logout', {}, { anon: false }); } catch (e) {}
+    await remClear(); if (me && me.email) await cacheClear(me.email); // signing out leaves nothing of the office on this computer
     leaving = true; sess = null; key = null; raw = null; Store.lsSet('of.mode', 'cloud'); location.hash = ''; location.reload();
   }
 
@@ -7135,7 +7348,7 @@ const Cloud = (() => {
   async function members() { return rest('members?select=id,name,email,role,active,kwrap,iwrap,created_at&order=name.asc'); }
   async function addPerson(name, email, role) {
     const code = makeCode(12, 4), pw = normCode(code);
-    try { await authReq('signup', { email, password: pw }); } catch (e) { if (e.net) throw e; if (!/registered|exists/i.test(e.message)) throw new Error('Could not create the login: ' + e.message); }
+    try { await authCap('signup' + backTo(), { email, password: pw }); } catch (e) { if (e.net) throw e; if (!/registered|exists/i.test(e.message)) throw new Error('Could not create the login: ' + e.message); }
     const uid = await rpc('admin_reset', { p_email: email, p_password: pw });
     if (!uid) throw new Error('Supabase did not create the login. Check that “Confirm email” is off and the email is correct.');
     const iw = await wrap(raw, pw);
@@ -7162,17 +7375,21 @@ const Cloud = (() => {
   async function createOffice(o) {
     if (!service) throw new Error('The online service is not available from this copy of the app.');
     cfg = { url: service.url, key: service.key, email: o.email, firm: o.firm, svc: true };
-    let j = null;
-    try { j = await authReq('signup', { email: o.email, password: o.pw }); } catch (e) { if (e.net) throw e; if (!/registered|exists/i.test(e.message)) throw new Error('Could not create your login: ' + e.message); }
-    if (!j || !j.access_token) {
-      try { j = await authReq('token?grant_type=password', { email: o.email, password: o.pw }); }
-      catch (e) { if (e.net) throw e; throw new Error('This email already has a login. Sign in instead — or use another email address.'); }
+    if (!(o.again && sess && sess.user && (sess.user.email || '').toLowerCase() === o.email)) {
+      let j = null;
+      // o.again: the login was made earlier (waiting for the email to be confirmed) — do not send another email
+      if (!o.again) { try { j = await authCap('signup' + backTo(), { email: o.email, password: o.pw }); } catch (e) { if (e.net) throw e; if (/captcha/i.test(e.message)) throw new Error('The security check did not pass. Reload the page and try again.'); if (!/registered|exists/i.test(e.message)) throw new Error('Could not create your login: ' + e.message); } }
+      if (!j || !j.access_token) {
+        try { j = await authCap('token?grant_type=password', { email: o.email, password: o.pw }); }
+        catch (e) { if (e.net) throw e; if (/confirm/i.test(e.message)) { const x = new Error('Confirm your email first'); x.confirm = true; throw x; } throw new Error(o.again ? 'That password is not correct.' : 'This email already has a login. Sign in instead — or use another email address.'); }
+      }
+      setSess(j);
     }
-    setSess(j);
     if ((await rpc('my_key')).length) throw new Error('This email already belongs to an office. Use “Sign in” instead.');
     const r = rand(32), rk = makeCode(20, 4), w = await wrap(r, o.pw), rw = await wrap(r, normCode(rk));
     const office = await rpc('create_office', { p_firm: o.firm, p_name: o.name, p_wrap: w.wrap, p_salt: w.salt, p_rwrap: rw.wrap, p_rsalt: rw.salt });
-    await useKey(r); me = { id: sess.user.id, email: o.email, name: o.name, role: 'admin', office, firm: o.firm }; team.set(me.id, me.name);
+    await useKey(r); me = { id: sess.user.id, email: o.email, name: o.name, role: 'admin', office, firm: o.firm, kw: { kwrap: w.wrap, ksalt: w.salt } }; team.set(me.id, me.name);
+    Store.lsSet('of.pending', '');
     authAt = Date.now(); saveCfg(cfg);
     return rk;
   }
@@ -7279,9 +7496,17 @@ const Cloud = (() => {
       if (service && cfg && cfg.url && !cfg.svc && cfg.url === service.url) { cfg.svc = true; saveCfg(cfg); } // an office already on the service's database
       if (service && cfg && cfg.svc && cfg.url !== service.url) { moved = true; useService(); }
       const movedMsg = 'The online service has moved to a new address. Sign in as usual. If your login is not found, create your office again and restore your latest backup or server copy.';
+      // back from the "confirm your email" link (Supabase adds the result to the address)
+      if (/access_token=|error_code=|type=signup/.test(location.hash)) {
+        const bad = /error_code=|error=/.test(location.hash); history.replaceState(null, '', location.pathname + location.search);
+        if (service) { useService(); const p = pending();
+          if (bad) return p ? confirmScreen('That confirmation link has expired or was already used. Press “Send the email again”.') : welcomeSvc('That confirmation link has expired or was already used.');
+          if (p) return confirmScreen('Email confirmed. Enter your password to finish creating your office.', 'ok');
+          return welcomeSvc('Your email is confirmed. Go back to the window where you started and press “I have confirmed — continue” — or sign in here.'); }
+      }
       const h = location.hash, m = h.match(/office=([A-Za-z0-9_-]+)/);
       if (m) { const c = readConn(m[1]); history.replaceState(null, '', location.pathname + location.search + '#/dashboard'); if (c) { cfg = Object.assign({}, cfg || {}, c, { svc: !!(service && c.url === service.url) }); saveCfg(cfg); Store.lsSet('of.mode', 'cloud'); return login('Office link saved on this device. Sign in with your email and password.', 'ok'); } }
-      if (Store.lsGet('of.mode', 'real') === 'cloud') return moved ? login(movedMsg, 'ok') : login();
+      if (Store.lsGet('of.mode', 'real') === 'cloud') { if (!moved && cfg && cfg.url && await autoSignIn()) return; return moved ? login(movedMsg, 'ok') : login(); }
       // a fresh device opening the hosted link without an office link: ask, instead of starting an empty office
       if (/^https?:/.test(location.protocol) && Store.mode === 'real' && !Store.db.meta.setupDone && !Store.db.clients.length) return welcome();
       gateDone = null; res(false);
@@ -7295,6 +7520,7 @@ const Cloud = (() => {
     uid: p => (p || 'W') + Date.now().toString(36).toUpperCase() + makeCode(3),
     keyId(k) { let a = 0x811c9dc5, b = 5381; for (let i = 0; i < k.length; i++) { const c = k.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = (Math.imul(b, 33) + c) >>> 0; } return 'WK' + a.toString(36).toUpperCase() + b.toString(36).toUpperCase(); },
     get on() { return Store.mode === 'cloud' && !!me; }, get me() { return me; }, get cfg() { return cfg; }, get service() { return service; }, createOffice, useService, loadService,
+    get lockWhy() { return lockWhy(); }, get offlineView() { return offlineView; }, get paused() { return !!(me && me.paused); }, prepare, takeNumber, get remembered() { return remOn; },
     get staff() { return Store.mode === 'cloud' && !!me && me.role === 'staff'; }, get admin() { return Store.mode === 'cloud' && !!me && me.role === 'admin'; },
     get dirty() { return dirty || pushQueued; }, get err() { return err; }, get offline() { return offline; },
     who: id => team.get(id) || '',
@@ -7302,7 +7528,7 @@ const Cloud = (() => {
     signInLocal() { Store.lsSet('of.mode', 'cloud'); location.hash = ''; location.reload(); },
     leave() { leaving = true; },
     // test hooks
-    _t: { split, assemble, normCode, makeCode, wrap, unwrap, get base() { return base; } }
+    _t: { split, assemble, normCode, makeCode, wrap, unwrap, get base() { return base; }, set capTest(f) { capTest = f; }, remRead, devGet, cacheSave, get pool() { return pool; }, set admins(n) { admins = n; } }
   };
 })();
 
@@ -7436,7 +7662,7 @@ document.addEventListener('keydown', e => {
 async function boot() {
   $('#layer').innerHTML = '<div id="drawerRoot"></div><div id="modalRoot"></div><div id="popRoot"></div><div id="cmdRoot"></div>';
   try { await Store.init(); } catch (e) { document.body.innerHTML = '<p style="padding:30px;font-family:sans-serif">' + APP_NAME + ' could not open browser storage: ' + E(e.message) + '</p>'; return; }
-  if (await Cloud.boot()) { await Store.load('cloud'); Cloud.startPolling(); } // online office: sign in, unlock and download first
+  if (await Cloud.boot()) { await Store.load('cloud'); Store.lock(Cloud.lockWhy); Cloud.startPolling(); } // online office: sign in, unlock and download first (a paused office or the offline copy opens read-only)
   else if (Store.lsGet('of.demoStart', '')) { Store.lsSet('of.demoStart', ''); await Store.switchMode('demo'); if (!Store.db.clients.length) await Demo.populate(); setTimeout(() => Tour.maybe(), 400); } // "Look around with sample data"
   await Tabs.init(); // read-only when another tab already writes
   window.addEventListener('unhandledrejection', ev => { if (ev.reason && ev.reason.ro) ev.preventDefault(); }); // refused in a read-only tab: the toast said so
