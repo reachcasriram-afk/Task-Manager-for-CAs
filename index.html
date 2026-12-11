@@ -295,7 +295,18 @@ table.t td.num,table.t th.num{text-align:right;font-variant-numeric:tabular-nums
 .ring circle{fill:none;stroke-width:7}
 .ring .rg-bg{stroke:rgba(255,255,255,.12)}
 .ring .rg-fg{stroke:#34d399;stroke-linecap:round;transition:stroke-dasharray .6s}
-.ring.t-warn .rg-fg{stroke:#fbbf24}.ring.t-bad .rg-fg{stroke:#f87171}
+.ring.t-warn .rg-fg{stroke:#fbbf24}.ring.t-bad .rg-fg{stroke:#f87171}.ring.t-done .rg-fg{stroke:#818cf8}
+.rings{display:flex;gap:14px;flex:none}
+.c360-side{display:flex;flex-direction:column;align-items:flex-end;gap:12px;margin-left:auto}
+.c360-side .btn-group{justify-content:flex-end}
+@media (max-width:760px){.c360-side{align-items:flex-start;margin-left:0;width:100%}.c360-side .btn-group{justify-content:flex-start}}
+.rings.lt{gap:10px}
+.rings.lt .ring{width:78px;height:78px;color:var(--text);cursor:default}
+.rings.lt .ring .rg-bg{stroke:var(--border)}.rings.lt .ring circle{stroke-width:6.5}
+.rings.lt .ring b{font-size:17px}.rings.lt .ring i{color:var(--muted);font-size:9.5px}
+.rings.lt .ring.t-ok .rg-fg{stroke:#10b981}.rings.lt .ring.t-warn .rg-fg{stroke:#f59e0b}.rings.lt .ring.t-bad .rg-fg{stroke:#ef4444}.rings.lt .ring.t-done .rg-fg{stroke:#6366f1}
+.pc-sub{font-size:11.5px;margin-top:3px}.area-t td.pc{min-width:130px}
+.pc-ot{font-variant-numeric:tabular-nums;font-weight:650}.pc-ot.t-ok{color:#059669}.pc-ot.t-warn{color:#b45309}.pc-ot.t-bad{color:#dc2626}
 .ring span{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
 .ring b{font-size:21px;font-weight:750;font-variant-numeric:tabular-nums}
 .ring i{font-style:normal;font-size:10.5px;color:rgba(255,255,255,.65);text-transform:uppercase;letter-spacing:.06em;margin-top:2px}
@@ -351,7 +362,7 @@ table.t td.num,table.t th.num{text-align:right;font-variant-numeric:tabular-nums
 }
 @media (max-width:640px){
   .exec{grid-template-columns:minmax(0,1fr);padding:18px;gap:16px} .exec h2{font-size:19px}
-  .exec-side{gap:14px} .ring{width:78px;height:78px} .ring b{font-size:17px}
+  .exec-side{gap:14px;flex-wrap:wrap} .rings{gap:10px} .ring{width:78px;height:78px} .ring b{font-size:17px}
   .exec-figs{gap:4px} .exec-figs b{font-size:17px}
   .dash .stat-grid.kpis{gap:1px}
   .area-t .hide-sm{display:none} .area-t .pc{width:38%}
@@ -535,6 +546,17 @@ table.t td.num,table.t th.num{text-align:right;font-variant-numeric:tabular-nums
 .wizard-steps i{flex:1;height:5px;border-radius:4px;background:var(--surface-3)}
 .wizard-steps i.on{background:var(--grad)}
 .bar-row{display:grid;grid-template-columns:130px minmax(0,1fr) 60px;gap:10px;align-items:center;font-size:13px;padding:5px 0}
+.opt-card{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border:1px solid var(--border);border-radius:10px;cursor:pointer;font-size:13.5px;line-height:1.45}
+.opt-card input{margin-top:3px;accent-color:var(--primary,#4f46e5)}
+.opt-card:has(input:checked){border-color:color-mix(in srgb,var(--primary,#4f46e5) 55%,transparent);background:color-mix(in srgb,var(--primary,#4f46e5) 6%,transparent)}
+.col-chart .cc-key{display:flex;gap:16px;font-size:12.5px;color:var(--text-2);margin-bottom:10px}
+.col-chart .cc-key span{display:inline-flex;align-items:center;gap:6px}.col-chart .cc-key i{width:10px;height:10px;border-radius:3px}
+.cc-plot{display:flex;align-items:stretch;gap:6px;height:190px;padding-top:16px;border-bottom:1px solid var(--border);overflow-x:auto}
+.cc-grp{flex:1 0 46px;display:flex;flex-direction:column;min-width:46px}
+.cc-grp:hover{background:color-mix(in srgb,var(--border) 45%,transparent);border-radius:6px 6px 0 0}
+.cc-bars{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:2px}
+.cc-bars i{position:relative;width:14px;min-height:0;border-radius:4px 4px 0 0}
+.cc-grp>span{font-size:11px;color:var(--muted);text-align:center;padding:5px 0 2px;white-space:nowrap}
 .bar{height:10px;border-radius:6px;background:var(--surface-3);overflow:hidden;display:flex}
 .bar i{display:block;height:100%}
 .pre{white-space:pre-wrap;font-family:var(--font);background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;font-size:13.5px;max-height:260px;overflow:auto}
@@ -1972,9 +1994,11 @@ const Team = {
       (sel && !ppl.some(p => p.id === sel) ? '<option value="' + E(sel) + '" selected>' + E(Team.name(sel)) + '</option>' : ''); },
   // open work per person (people with nothing open too, "Not assigned" last) — the workload view
   load(scope) { const m = new Map(), t = U.today(), wk = U.addDays(t, 7);
-    const row = id => { if (!m.has(id)) m.set(id, { id, name: id ? Team.name(id) : 'Not assigned', open: 0, overdue: 0, week: 0, waiting: 0, ready: 0 }); return m.get(id); };
+    const row = id => { if (!m.has(id)) m.set(id, { id, name: id ? Team.name(id) : 'Not assigned', open: 0, overdue: 0, week: 0, waiting: 0, ready: 0, done: 0 }); return m.get(id); };
     Team.list().forEach(p => row(p.id));
     scope.filter(d => d.open).forEach(d => { const r = row(d.to); r.open++; if (d.overdue) r.overdue++; else if (d.due && d.due <= wk) r.week++; if (d.status === 'REQ' || d.status === 'WAIT') r.waiting++; if (d.status === 'RTF') r.ready++; });
+    // completed this year — counted for the people listed (current team + anyone still holding open work)
+    scope.forEach(d => { const r = d.status === 'DONE' && m.get(d.to || ''); if (r) r.done++; });
     return [...m.values()].filter(r => r.id || r.open).sort((a, b) => (!a.id) - (!b.id) || b.overdue - a.overdue || b.open - a.open || a.name.localeCompare(b.name)); },
   chip: d => d.to ? '<span class="chip outline" title="' + E('Handled by ' + d.toName) + '">' + ic('users') + E(d.toName) + '</span>' : '',
   // pick a person for one or many pieces of work (task panel, row menu, bulk bar)
@@ -3354,7 +3378,7 @@ const TITLES = {
   reports: () => ({ t: 'Reports', s: 'Operational reports · FY ' + Store.db.settings.fy }),
   cas: () => { const a = S.param && Sign.get(S.param); return { t: a ? a.name : 'Signing CAs', s: a ? 'Signing CA · clients, work with the CA, follow-ups' : 'CAs who sign your clients’ audit reports and certificates' }; },
   accts: () => { const a = S.param && Ref.get(S.param); return { t: a ? a.name : 'Accountants', s: a ? 'Accountant · clients referred, work & fees' : 'Clients referred by accountants · ' + Ref.fyLabel(RefUi.inc()) }; },
-  more: () => ({ t: MORE_TITLES[S.sub] || 'More', s: S.sub ? '' : 'Notices, rules, templates, data and settings' }),
+  more: () => ({ t: MORE_TITLES[S.sub] || 'More', s: S.sub ? MORE_SUBS[S.sub] || 'More' : 'Notices, rules, templates, data and settings' }),
   billing: () => BillUi.title()
 };
 
@@ -3405,9 +3429,13 @@ Views.dashboard = {
     const open = k.open.length, onTrack = open ? Math.round((open - k.overdue.length) / open * 100) : 100;
     const doneFy = scope.filter(d => d.status === 'DONE').length, nCl = db.clients.filter(c => !c.deletedAt && (c.internal || {}).active !== false).length;
     const R = 34, C = 2 * Math.PI * R, tone = onTrack >= 90 ? 'ok' : onTrack >= 75 ? 'warn' : 'bad';
+    // share of this year's work already completed (completed ÷ completed + still open); filed work awaiting documentation is still open
+    const allWork = doneFy + open, donePct = allWork ? Math.floor(doneFy / allWork * 100) : 0;
+    const ring = (cls, pct, label, act, title) => '<button class="ring ' + cls + '" ' + act + ' title="' + title + '" aria-label="' + pct + '% ' + label + '"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="' + R + '" class="rg-bg"/><circle cx="40" cy="40" r="' + R + '" class="rg-fg" stroke-dasharray="' + (C * pct / 100).toFixed(1) + ' ' + C.toFixed(1) + '"/></svg><span><b>' + pct + '%</b><i>' + label + '</i></span></button>';
     let html = '<div class="dash"><section class="exec"><div class="exec-main"><div class="exec-eye">' + E(db.settings.firm || APP_NAME) + ' · Practice overview</div><h2>' + greet + E(name) + '</h2><p>' + sub + '</p>' +
       '<div class="btn-group exec-btns"><button class="btn sm" data-act="brief">' + ic('sunrise', 'sm') + 'Morning brief</button><button class="btn sm" data-act="weekly">' + ic('cal', 'sm') + 'Weekly summary</button><button class="btn sm" data-act="eod">' + ic('sunset', 'sm') + 'End of day</button></div></div>' +
-      '<div class="exec-side"><button class="ring t-' + tone + '" data-act="drill" data-preset="overdue" title="Open work that is not overdue — click to see what is overdue" aria-label="' + onTrack + '% of open work on track"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="' + R + '" class="rg-bg"/><circle cx="40" cy="40" r="' + R + '" class="rg-fg" stroke-dasharray="' + (C * onTrack / 100).toFixed(1) + ' ' + C.toFixed(1) + '"/></svg><span><b>' + onTrack + '%</b><i>on track</i></span></button>' +
+      '<div class="exec-side"><div class="rings">' + ring('t-' + tone, onTrack, 'on track', 'data-act="drill" data-preset="overdue"', 'Open work that is not overdue — click to see what is overdue') +
+      ring('t-done', donePct, 'completed', 'data-act="drill" data-preset="done"', doneFy + ' of ' + allWork + ' pieces of work this year completed (' + open + ' still open, incl. filed work awaiting documentation) — click to see what is completed') + '</div>' +
       '<div class="exec-figs"><button data-act="drill" data-preset="open"><b>' + open + '</b><span>Open matters</span></button><button data-act="drill" data-preset="done"><b>' + doneFy + '</b><span>Completed · FY ' + E(db.settings.fy) + '</span></button><button data-act="go" data-to="clients"><b>' + nCl + '</b><span>Active clients</span></button></div></div></section>';
     html += '<div class="stat-grid kpis">' +
       stat('due_today', 'Due Today', k.dueToday, 'warn', 'clock', 'Statutory or internal target') +
@@ -3433,9 +3461,12 @@ Views.dashboard = {
       arows.map(([g, a]) => { const pc = a.n ? Math.round(a.done / a.n * 100) : 0; return '<tr data-act="drill" data-preset="open" data-group="' + E(g) + '" role="button" tabindex="0" aria-label="' + E(g) + ': ' + a.open + ' open, ' + a.late + ' overdue"><td><b>' + E(g) + '</b></td><td class="num">' + a.open + '</td><td class="num' + (a.late ? ' late' : ' zero') + '">' + a.late + '</td><td class="num hide-sm' + (a.soon ? '' : ' zero') + '">' + a.soon + '</td><td class="num hide-sm">' + a.done + '<span class="faint"> / ' + a.n + '</span></td><td class="pc"><div class="pc-in"><div class="progress"><i style="width:' + pc + '%"></i></div><span>' + pc + '%</span></div></td></tr>'; }).join('') + '</tbody></table></div></section>';
     // team workload: open work per person — click a person for their list
     const tl = Team.list().length ? Team.load(scope) : [];
-    if (tl.length) html += '<section class="card"><div class="card-head"><div style="flex:1"><h3>Team workload</h3><div class="sub">Open work by person · click a name for their list</div></div><button class="btn xs ghost" data-act="go" data-to="more/settings">Team ' + ic('right', 'sm') + '</button></div>' +
-      '<div class="tbl-wrap"><table class="area-t"><thead><tr><th>Person</th><th class="num">Open</th><th class="num">Overdue</th><th class="num hide-sm">Due in 7 days</th><th class="num hide-sm">Waiting on client</th><th class="num hide-sm">Ready to file</th></tr></thead><tbody>' +
-      tl.map(r => '<tr data-act="drill" data-preset="open" data-to="' + E(r.id || '_none') + '" role="button" tabindex="0" aria-label="' + E(r.name) + ': ' + r.open + ' open, ' + r.overdue + ' overdue"><td><b>' + E(r.name) + (r.id && r.id === Team.me() ? ' <span class="faint">(me)</span>' : '') + '</b></td><td class="num">' + r.open + '</td><td class="num' + (r.overdue ? ' late' : ' zero') + '">' + r.overdue + '</td><td class="num hide-sm' + (r.week ? '' : ' zero') + '">' + r.week + '</td><td class="num hide-sm' + (r.waiting ? '' : ' zero') + '">' + r.waiting + '</td><td class="num hide-sm' + (r.ready ? '' : ' zero') + '">' + r.ready + '</td></tr>').join('') + '</tbody></table></div></section>';
+    if (tl.length) html += '<section class="card"><div class="card-head"><div style="flex:1"><h3>Team workload</h3><div class="sub">Work by person this year · % on track = open work not overdue · click a name for their list</div></div><button class="btn xs ghost" data-act="go" data-to="more/settings">Team ' + ic('right', 'sm') + '</button></div>' +
+      '<div class="tbl-wrap"><table class="area-t"><thead><tr><th>Person</th><th class="num">Open</th><th class="num">Overdue</th><th class="num hide-sm" title="Due in the next 7 days">Due 7 days</th><th class="num hide-sm" title="Waiting on the client">Waiting</th><th class="num hide-sm" title="Ready to file">Ready</th><th class="num hide-sm" title="Completed this year">Done</th><th class="pc">Progress</th></tr></thead><tbody>' +
+      tl.map(r => { const ot = Prog.track(r.open, r.overdue), pc = Prog.pct(r.done, r.open);
+        return '<tr data-act="drill" data-preset="open" data-to="' + E(r.id || '_none') + '" role="button" tabindex="0" aria-label="' + E(r.name) + ': ' + r.open + ' open, ' + r.overdue + ' overdue, ' + ot + '% on track, ' + pc + '% completed"><td><b>' + E(r.name) + (r.id && r.id === Team.me() ? ' <span class="faint">(me)</span>' : '') + '</b></td><td class="num">' + r.open + '</td><td class="num' + (r.overdue ? ' late' : ' zero') + '">' + r.overdue + '</td><td class="num hide-sm' + (r.week ? '' : ' zero') + '">' + r.week + '</td><td class="num hide-sm' + (r.waiting ? '' : ' zero') + '">' + r.waiting + '</td><td class="num hide-sm' + (r.ready ? '' : ' zero') + '">' + r.ready + '</td>' +
+          '<td class="num hide-sm' + (r.done ? '' : ' zero') + '">' + r.done + '</td>' +
+          '<td class="pc"><div class="pc-in" title="' + r.done + ' of ' + (r.done + r.open) + ' completed"><div class="progress"><i style="width:' + pc + '%"></i></div><span>' + pc + '%</span></div><div class="pc-sub"><span class="pc-ot t-' + Prog.tone(ot) + '" title="' + (r.open ? (r.open - r.overdue) + ' of ' + r.open + ' open matters not overdue' : 'Nothing open') + '">' + ot + '% on track</span></div></td></tr>'; }).join('') + '</tbody></table></div></section>';
     html += '</div>';
     // Right column
     html += '<div class="stack">';
@@ -3820,6 +3851,17 @@ function clientStats(c) {
   const ds = Store.wfsOf(c.id).filter(w => !w.deletedAt).map(w => D.get(w)).filter(d => d.wf.fy === Store.db.settings.fy || (d.wf.fy < Store.db.settings.fy && d.open));
   return { open: ds.filter(d => d.open), overdue: ds.filter(d => d.overdue), waiting: ds.filter(d => d.status === 'REQ' || d.status === 'WAIT'), done: ds.filter(d => d.completed), all: ds };
 }
+// progress of a set of work — same rules as the dashboard rings: % completed = completed ÷ (completed + open); % on track = open work not overdue
+const Prog = {
+  pct: (done, open) => done + open ? Math.floor(done / (done + open) * 100) : 0,
+  track: (open, late) => open ? Math.round((open - late) / open * 100) : 100,
+  of(list) { const ds = list.filter(d => d.status !== 'NA' && !d.inactive), open = ds.filter(d => d.open), late = open.filter(d => d.overdue).length, done = ds.filter(d => d.status === 'DONE').length;
+    return { open: open.length, late, done, total: done + open.length, donePct: Prog.pct(done, open.length), onTrack: Prog.track(open.length, late) }; },
+  tone: p => p >= 90 ? 'ok' : p >= 75 ? 'warn' : 'bad',
+  // a ring; tag 'button' with attrs for a clickable one
+  ring(cls, pct, label, title, attrs) { const R = 34, C = 2 * Math.PI * R, tag = attrs ? 'button' : 'div';
+    return '<' + tag + ' class="ring ' + cls + '" ' + (attrs || 'role="img"') + ' title="' + E(title) + '" aria-label="' + pct + '% ' + E(label) + '"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="' + R + '" class="rg-bg"/><circle cx="40" cy="40" r="' + R + '" class="rg-fg" stroke-dasharray="' + (C * pct / 100).toFixed(1) + ' ' + C.toFixed(1) + '"/></svg><span aria-hidden="true"><b>' + pct + '%</b><i>' + E(label) + '</i></span></' + tag + '>'; }
+};
 Views.clients = {
   render() {
     const f = S.clients;
@@ -4263,7 +4305,9 @@ Views.client = {
         (it.itr ? '<span title="Sec 139(1)">ITR due ' + E(Rules.describe(itrRule(c)).replace(' after the end of the financial year', '')) + ' · ' + E(itrWhy(c)) + '</span>' : '') +
         (c.mobile ? '<span>' + ic('phone', 'sm') + ' <a href="tel:' + E(c.mobile) + '">' + E(c.mobile) + '</a></span>' : '') + (c.email ? '<span>' + ic('mail', 'sm') + ' <a href="mailto:' + E(c.email) + '">' + E(c.email) + '</a></span>' : '') +
       '</div><div class="row wrap" style="gap:6px;margin-top:10px">' + (multi ? chip(regs.length + ' GSTINs under this PAN', 'info', 'layers') : '') + clientChips(c) + '</div></div>' +
-      '<div class="btn-group"><button class="btn sm" data-act="edit-client" data-id="' + c.id + '">' + ic('edit', 'sm') + 'Edit</button>' + (s.open.some(d => d.next && d.next.kind === 'data') ? '<button class="btn sm" data-act="client-remind" data-id="' + c.id + '">' + ic('send', 'sm') + 'Request pending data</button>' : '') + (c.constitution === 'Company' ? '<button class="btn sm" data-act="auditor-resign" data-id="' + c.id + '" title="Start the ADT-3 / ADT-1 workflow for a casual vacancy">' + ic('users', 'sm') + 'Auditor resigned?</button>' : '') + '<button class="btn sm primary" data-act="new-task" data-client="' + c.id + '">' + ic('plus', 'sm') + 'Task / notice</button></div></div>';
+      '<div class="c360-side">' + ((p) => p.total ? '<div class="rings lt">' + Prog.ring('t-' + Prog.tone(p.onTrack), p.onTrack, 'on track', p.open ? (p.open - p.late) + ' of ' + p.open + ' open matters are not overdue' : 'Nothing open') +
+        Prog.ring('t-done', p.donePct, 'completed', p.done + ' of ' + p.total + ' pieces of work this year completed (' + p.open + ' still open)') + '</div>' : '')(Prog.of(s.all)) +
+      '<div class="btn-group"><button class="btn sm" data-act="edit-client" data-id="' + c.id + '">' + ic('edit', 'sm') + 'Edit</button>' + (s.open.some(d => d.next && d.next.kind === 'data') ? '<button class="btn sm" data-act="client-remind" data-id="' + c.id + '">' + ic('send', 'sm') + 'Request pending data</button>' : '') + (c.constitution === 'Company' ? '<button class="btn sm" data-act="auditor-resign" data-id="' + c.id + '" title="Start the ADT-3 / ADT-1 workflow for a casual vacancy">' + ic('users', 'sm') + 'Auditor resigned?</button>' : '') + '<button class="btn sm primary" data-act="new-task" data-client="' + c.id + '">' + ic('plus', 'sm') + 'Task / notice</button></div></div></div>';
     h += '<div class="section-title">Current compliance status · FY ' + fy + '</div><div class="tiles">' +
       (Ref.on(c) ? '' : tile('GST', openFirst(['gst_m', 'gst_q', 'cmp08']), g.registered ? (g.frequency === 'NA' ? 'Return frequency: NA' : 'No workflow yet this year') : 'Not GST registered')) +
       tile('Income-tax return', latest(['itr']), !it.itr ? 'ITR not applicable' : Ref.on(c) ? (Ref.wants(c, 'itr', Ref.curFy()) && Ref.year(c, Ref.curFy()) ? 'Created when the FY begins' : 'Not taken up for ' + Ref.curFy()) : 'Generated at the start of the FY') +
@@ -4356,7 +4400,7 @@ const REPORTS = [
   { id: 'compwise', grp: 'Compliance', label: 'Compliance-wise status' }, { id: 'monthly', grp: 'Compliance', label: 'Monthly filing status' },
   { id: 'annual', grp: 'Compliance', label: 'Annual compliance summary' },
   { id: 'thismonth', grp: 'Productivity', label: 'Completed this month' }, { id: 'avgtime', grp: 'Productivity', label: 'Average completion time' },
-  { id: 'ageing', grp: 'Productivity', label: 'Waiting-for-client ageing' }, { id: 'trend', grp: 'Productivity', label: 'Overdue & late-filing trend' },
+  { id: 'ageing', grp: 'Productivity', label: 'Waiting-for-client ageing' }, { id: 'trend', grp: 'Productivity', label: 'Overdue & late-filing trend' }, { id: 'comptrend', grp: 'Productivity', label: 'Completion trend (due vs completed)' },
   { id: 'clientdocs', grp: 'Client', label: 'Client pending documents' }, { id: 'clientsummary', grp: 'Client', label: 'Client compliance summary' },
   { id: 'notices', grp: 'Client', label: 'Notice register' },
   { id: 'dscexpiry', grp: 'DSC', label: 'DSC expiry & validity' }, { id: 'dscreg', grp: 'DSC', label: 'DSC portal registration' },
@@ -4514,7 +4558,7 @@ const DocRep = {
   }
 };
 const Reports = {
-  base() { const r = S.rep; let l = D.scope(null, { strict: true }); if (r.client) l = l.filter(d => d.c.id === r.client); if (r.tpl) l = l.filter(d => d.wf.tpl === r.tpl); if (r.q) { const q = r.q.toLowerCase(); l = l.filter(d => (d.c.name + ' ' + d.title + ' ' + d.label).toLowerCase().includes(q)); } return l; },
+  base(fy) { const r = S.rep; let l = D.scope(fy || null, { strict: true }); if (r.client) l = l.filter(d => d.c.id === r.client); if (r.tpl) l = l.filter(d => d.wf.tpl === r.tpl); if (r.q) { const q = r.q.toLowerCase(); l = l.filter(d => (d.c.name + ' ' + d.title + ' ' + d.label).toLowerCase().includes(q)); } return l; },
   wfRow: d => ({ _wid: d.wf.id, Client: d.c.name, Compliance: d.title, Period: d.label, Status: d.st.label + (d.overdue ? ' (Overdue)' : ''), 'Next stage': d.next && d.open ? d.next.label : '', 'Internal target': d.open ? U.fmt(d.internal) : '', 'Due date': U.fmt(d.due), Priority: d.open ? d.prio : '' }),
   build(id) {
     if (DSC_FILTERS[id]) return DscRep.build(id);
@@ -4552,6 +4596,17 @@ const Reports = {
           let late = 0, ontime = 0, od = 0; dueIn.forEach(d => d.stages.forEach((s, i) => { if (!d.dues[i] || d.dues[i].slice(0, 7) !== ym || s.kind !== 'file') return; const r = d.wf.stages[s.key]; if (r) { if (r.date > d.dues[i]) late++; else ontime++; } else if (d.dues[i] < t) od++; }));
           return { 'Due month': U.monLabel(ym), 'Filed on time': ontime, 'Filed late': late, 'Still overdue': od }; });
         return { rows, bars: rows.map(r => ({ label: r['Due month'], n: r['Filed late'] + r['Still overdue'], tone: 'var(--bad)' })), note: 'Counts statutory filing milestones falling due in each month.' }; }
+      case 'comptrend': { // each piece of work counted once, in the month of its final statutory due date; "on time" = its last filing (or completion, if nothing is filed) by that date
+        const fin = d => { for (let i = d.dues.length - 1; i >= 0; i--) if (d.dues[i]) { const r = d.stages[i] && d.wf.stages[d.stages[i].key]; return { due: d.dues[i], by: r && r.date || null }; } return d.due ? { due: d.due, by: null } : null; };
+        // last year's work counts too — its later returns (e.g. March GST, the annual returns) fall due in this year's months
+        const ws = all.concat(Reports.base(U.fyShift(fy, -1))).filter(d => !d.inactive && d.status !== 'NA').map(d => ({ d, f: fin(d) }));
+        let cDue = 0, cDone = 0;
+        const rows = U.fyMonths(fy).filter(ym => ym + '-01' <= t).map(ym => { const due = ws.filter(x => x.f && x.f.due.slice(0, 7) === ym), done = ws.filter(x => x.d.status === 'DONE' && (x.d.wf.completedAt || '').slice(0, 7) === ym);
+          let ontime = 0, late = 0, open = 0; due.forEach(x => { if (x.d.status === 'DONE') { if ((x.f.by || x.d.wf.completedAt || '') <= x.f.due) ontime++; else late++; } else open++; });
+          cDue += due.length; cDone += ontime + late;
+          return { Month: U.monLabel(ym), 'Falling due': due.length, 'Completed in month': done.length, 'Due & completed on time': ontime, 'Due & completed late': late, 'Due & still open': open, '% of month’s work completed': pct(ontime + late, due.length), 'Cumulative % completed': pct(cDone, cDue) }; });
+        return { rows, chart: { series: [['Falling due', 'Falling due', '#6366f1'], ['Completed in month', 'Completed', '#10b981']], label: 'Month' },
+          note: 'Each piece of this year’s work is counted once, in the month its last statutory due date falls. “Completed in month” counts all work marked completed that month, whatever its due date. Cumulative % = completed ÷ everything that has fallen due so far.' }; }
       case 'clientdocs': { const w = D.scope().filter(d => d.open && d.next && d.next.kind === 'data');
         return { rows: w.sort((a, b) => a.c.name.localeCompare(b.c.name) || D.byDue(a, b)).map(d => ({ _wid: d.wf.id, Client: d.c.name, Compliance: d.title, Period: d.label, 'Documents required': WF.requirementOf(d), Requested: d.requested ? U.fmt(d.wf.data.requestedOn) : 'Not yet', 'Due date': U.fmt(d.due) })) }; }
       case 'clientsummary': { const cs = Store.db.clients.filter(c => !c.deletedAt && (!S.rep.client || c.id === S.rep.client));
@@ -4574,6 +4629,9 @@ Views.reports = {
         : '<select class="select sm" data-in="rep" data-k="tpl" aria-label="Compliance"><option value="">All compliances</option>' + tplOptions(S.rep.tpl) + '</select>') + '<button class="btn sm" data-act="export-report">' + ic('download', 'sm') + 'Export to Excel</button><button class="btn sm ghost" data-act="print" title="Print">' + ic('file', 'sm') + 'Print</button></div>';
     if (res.note || res.action) h += '<div class="row wrap" style="gap:10px;align-items:flex-start;margin-bottom:10px">' + (res.note ? '<p class="muted small" style="flex:1;min-width:220px;margin:0">' + E(res.note) + '</p>' : '') + (res.action || '') + '</div>';
     if (res.bars && res.bars.some(b => b.n)) { const max = Math.max(...res.bars.map(b => b.n), 1); h += '<div class="card card-pad" style="margin-bottom:14px">' + res.bars.map(b => '<div class="bar-row"><span class="small">' + E(b.label) + '</span><div class="bar" role="img" aria-label="' + E(b.label + ': ' + b.n) + '"><i style="width:' + (b.n / max * 100) + '%;background:' + b.tone + '"></i></div><b class="small right">' + b.n + '</b></div>').join('') + '</div>'; }
+    if (res.chart && res.rows.length) { const ch = res.chart, max = Math.max(1, ...res.rows.flatMap(r => ch.series.map(s => +r[s[0]] || 0)));
+      h += '<div class="card card-pad col-chart" style="margin-bottom:14px"><div class="cc-key">' + ch.series.map(s => '<span><i style="background:' + s[2] + '"></i>' + E(s[1]) + '</span>').join('') + '</div><div class="cc-plot" role="img" aria-label="' + E(ch.series.map(s => s[1]).join(' vs ') + ' by ' + ch.label.toLowerCase() + ' — figures in the table below') + '">' +
+        res.rows.map(r => '<div class="cc-grp" title="' + E(r[ch.label] + ' — ' + ch.series.map(s => s[1] + ': ' + r[s[0]]).join(', ')) + '"><div class="cc-bars">' + ch.series.map(s => '<i style="height:' + ((+r[s[0]] || 0) / max * 100).toFixed(1) + '%;background:' + s[2] + '"></i>').join('') + '</div><span>' + E(String(r[ch.label]).replace(/ (\d{2})(\d{2})$/, ' ’$2')) + '</span></div>').join('') + '</div></div>'; }
     const nc = new Set(cols.filter(c => res.rows.some(r => typeof r[c] === 'number'))), num = c => nc.has(c), acts = res.rows.some(r => r._acts); // _tone: cells shown as status chips; _acts: row buttons (not exported)
     const wide = new Set(res.wide || []), nw = new Set(res.nowrap || []), cw = (c, i, r) => wide.has(c) ? ' style="min-width:220px"' : nw.has(c) ? ' style="white-space:nowrap"' : i === 0 && (r._cid || r._wid) && acts ? ' style="min-width:150px"' : ''; // long text gets room instead of tall rows
     h += res.rows.length ? '<div class="card table-wrap"><table class="t"><thead><tr>' + cols.map(c => '<th' + (num(c) ? ' class="num"' : '') + '>' + E(c) + '</th>').join('') + (acts ? '<th class="noprint"><span class="sr">Actions</span></th>' : '') + '</tr></thead><tbody>' +
@@ -4586,6 +4644,9 @@ Views.reports = {
 
 /* ---------- MORE ---------- */
 const MORE_TITLES = { notices: 'Notices', rules: 'Compliance rules & due dates', templates: 'Templates & messages', automation: 'Automation rules', data: 'Backup, restore & data', bin: 'Recycle bin', history: 'Version history', log: 'Activity log', settings: 'Settings', help: 'Shortcuts & help', office: 'Online office & staff logins' };
+// one line under each More page's title (keeps the top bar the same height on every page)
+const MORE_SUBS = { notices: 'GST & income-tax notices, replies and hearings', rules: 'Statutory due dates, extensions and legal references', templates: 'Workflow stages, internal buffers and message wording', automation: 'What the app does for you, and when',
+  data: 'Backups, restore, Excel exports and client import', bin: 'Deleted clients and work — restore them from here', history: 'Every earlier version of every record', log: 'Who did what, and when', settings: 'Office, team, compliance, reminders and appearance', help: 'Keyboard shortcuts and how the app works', office: 'Staff logins, billing permission and the encrypted online office' };
 const STAFF_MORE = ['notices', 'log', 'help', 'office']; // what a staff login may open under More
 function adminOnly(what) { return '<div class="card">' + empty('lock', what + ' — admin only', 'You are signed in with a staff login. The admin manages this.') + '</div>'; }
 Views.more = {
@@ -6493,7 +6554,7 @@ const Tour = {
 const PageHelp = {
   T: {
     dashboard: { t: 'Dashboard', what: 'Your day at a glance: what is due, what is late, and who you are waiting on.', how: [
-      'The dark panel at the top shows how much open work is <b>on track</b> (not overdue), with open matters, work completed this financial year and active clients. Click any figure to see the list behind it.',
+      'The dark panel at the top shows how much open work is <b>on track</b> (not overdue) and how much of the year’s work is <b>completed</b>, with open matters, work completed this financial year and active clients. Click any figure to see the list behind it.',
       'The KPI strip counts the tasks <b>due today</b>, <b>due this week</b>, <b>overdue</b>, <b>waiting for clients</b>, <b>ready to file</b> and <b>needing review</b>. Click a box to see exactly those tasks.',
       '<b>Work pipeline</b> shows every open matter by stage, from not started to filed. Click a stage to list its tasks.',
       'Below that is the list of matters that need attention, the most urgent first. Click a row to open the task. <b>Compliance by area</b> shows, for GST, income tax, TDS and the rest, how much is open, overdue, due within 7 days and completed this year. Click an area to see its open work.',
@@ -6531,8 +6592,9 @@ const PageHelp = {
       tips: ['Keyboard: <kbd>L</kbd> opens the calendar.'] },
     billing: { t: 'Billing', what: 'Invoices, receipts and collections for your professional fees, linked to the work you complete.', how: [
       '<b>Set up once</b> in Billing › Settings: firm and GST details, bank / UPI, logo and signature, numbering and your services (with SAC codes).',
-      'Save each client’s <b>agreed fee</b> per compliance (or a monthly retainer) under Engagements. Completed work then shows under <b>Unbilled work</b> with the fee — one click makes a draft invoice, and several pieces of work can go on one invoice.',
-      'A <b>draft</b> uses no number. <b>Issue</b> it to give it the next number (in the online office the server hands out each number once). Issued invoices are cancelled, never deleted.',
+      'Save each client’s <b>agreed fee</b> per compliance (or a monthly retainer) under Engagements. Completed work then shows under <b>Unbilled work</b> with the fee — one click makes a draft invoice, and several pieces of work can go on one invoice. <b>Draft all with fees</b> makes one draft per client in one go.',
+      '<b>Every month</b>, when the app is first opened, last month’s completed work with an agreed fee becomes draft invoices to check and issue (the first time it asks; turn it off in Billing settings › Invoice).',
+      'A <b>draft</b> uses no number. <b>Issue</b> it to give it the next number (in the online office the server hands out each number once). Issued invoices are cancelled, never deleted. When an invoice with money received is cancelled, the money can be <b>kept as the client’s advance</b> (same receipt number) and set against another invoice.',
       '<b>Receive payment</b> records one receipt across the client’s unpaid invoices, with TDS; any excess is kept as an advance and can be adjusted later.',
       '<b>Collections</b> shows ageing, invoice-wise and client-wise dues, receipts and referral fees due; send WhatsApp / email reminders in bulk. Each client has a <b>ledger</b> with a running balance.',
       '<b>Reports</b> give billing, collections, TDS (tick entries seen in 26AS), GST summaries and the <b>GSTR-1</b> JSON / Excel export.'],
@@ -6540,6 +6602,7 @@ const PageHelp = {
     reports: { t: 'Reports', what: 'Ready-made lists for review, follow-up and records.', how: [
       'Pick a report on the left (pending work, filing history, letters, DSC expiry, notices, referrals and fees…).',
       'Use the filters at the top to narrow it.',
+      '<b>Completion trend</b> (Productivity) shows, month by month, the work falling due against the work completed, with on-time / late counts and the cumulative % completed.',
       'Click <b>Export</b> to save it for Excel.'],
       tips: ['Exports open in Excel directly; every row matches what you see on screen.'] },
     accts: { t: 'Accountants', what: 'Accountants who refer clients to you: their clients, the work taken up each year, and the fees.', how: [
@@ -7977,6 +8040,7 @@ const Act = {
   'eng-open': el => Engage.open(el.dataset.id, el.dataset.k),
   'eng-skip': el => Engage.skip(el.dataset.id, el.dataset.k),
   'unb-bill': el => Unbilled.bill(el.dataset.id),
+  'unb-all': () => Unbilled.billAll(),
   'unb-one': el => Unbilled.bill(el.dataset.id, el.dataset.w),
   'unb-skip': el => Unbilled.skip(el.dataset.id),
   'unb-hidden': () => Unbilled.hidden(),
@@ -10130,9 +10194,10 @@ const BillDoc = (() => {
       list.forEach((p, k) => { if (p.receiptNo !== no || p.fromAdvance) return; const earlier = r2(list.slice(0, k).reduce((s, x) => s + Bill.settled(x), 0)), cash = r2(+p.amount || 0), tds = r2(+p.tds || 0);
         rows.push({ inv, p, earlier, cash, tds, value: Bill.net(inv), balance: r2(Bill.net(inv) - earlier - cash - tds) }); if (!head) head = p; }); });
     rows.sort((a, b) => a.inv.invoiceDate.localeCompare(b.inv.invoiceDate));
-    const adv = Bill.advs().find(a => a.receiptNo === no && a.clientId === cid); if (!head && adv) head = adv;
+    // advances under this receipt — the excess of a payment, and money moved here when its invoice was cancelled
+    const avs = Bill.advs().filter(a => a.receiptNo === no && a.clientId === cid), adv = avs[0]; if (!head && adv) head = adv;
     const cl = Store.client(cid), c = (cl && Bill.clientSnap(cl)) || (rows[0] && rows[0].inv.clientSnapshot) || (fb && fb.clientSnapshot) || {};
-    const advance = adv ? r2(adv.amount) : 0, cash = r2(rows.reduce((s, r) => s + r.cash, 0) + advance), tds = r2(rows.reduce((s, r) => s + r.tds, 0));
+    const advance = r2(avs.reduce((s, a) => s + (+a.amount || 0), 0)), cash = r2(rows.reduce((s, r) => s + r.cash, 0) + advance), tds = r2(rows.reduce((s, r) => s + r.tds, 0));
     return { f: Bill.firm(), c, p: head || {}, no, rows, advance, cash, tds, secs: [...new Set(rows.filter(r => r.tds > 0).map(r => r.p.tdsSection).filter(Boolean))], balance: r2(rows.reduce((s, r) => s + Math.max(0, r.balance), 0)), inv: rows[0] ? rows[0].inv : null };
   }
   function layoutRcpt(r, im, cv, PH) {
@@ -10475,12 +10540,35 @@ const BillAct = (() => {
   }
   async function cancel(id) {
     const inv = Bill.inv(id); if (!inv) return; const cns = (inv.creditNotes || []).length, work = (inv.lines || []).some(l => l.wfId);
-    const fromAdv = r2((inv.payments || []).filter(p => p.fromAdvance).reduce((s, p) => s + (+p.amount || 0), 0)), paid = r2((+inv.amountReceived || 0) - fromAdv);
-    if (!await Modal.confirm('Cancel invoice ' + (inv.invoiceNo || '') + '?', '<p>The invoice is marked Cancelled. Its number stays in the register for the audit trail.' + (paid > 0.004 ? ' <b>' + m(paid) + '</b> has been received against it — once cancelled, it no longer counts in collections. If the money is to be adjusted against another invoice, record it there.' : '') +
-      (fromAdv > 0.004 ? ' The <b>' + m(fromAdv) + '</b> adjusted from the client’s advance goes back to the advance.' : '') +
-      (cns ? ' It also has ' + U.plural(cns, 'credit note') + '; for GST, a credit note is usually the right way to reverse an invoice that was already reported.' : '') + (work ? ' The work it billed shows again under Unbilled work.' : '') + '</p>', { ok: 'Cancel invoice', danger: true, cancel: 'Keep it' })) return;
-    Store.mutate('Cancel invoice', db => { const x = find(db, id); if (fromAdv > 0.004) { x.payments = Bill.pays(x).filter(p => !p.fromAdvance); Bill.received(x); } x.status = 'Cancelled'; x.updatedAt = Date.now(); Log.add(db, { act: 'bill', cid: x.clientId, text: 'Invoice cancelled: ' + (x.invoiceNo || 'draft') }); });
-    Toast.show('Invoice cancelled', { undo: true });
+    const fromAdv = r2(Bill.pays(inv).filter(p => p.fromAdvance).reduce((s, p) => s + (+p.amount || 0), 0));
+    // money actually received (cash, not TDS, not adjusted advances) — on cancelling, it can be kept as the client's advance instead of dropping out of the books
+    const cashPays = Bill.pays(inv).filter(p => !p.fromAdvance && (+p.amount || 0) > 0.004), paid = r2(cashPays.reduce((s, p) => s + (+p.amount || 0), 0)), tdsOn = r2(Bill.pays(inv).reduce((s, p) => s + (+p.tds || 0), 0));
+    const info = '<p>The invoice is marked Cancelled. Its number stays in the register for the audit trail.' + (fromAdv > 0.004 ? ' The <b>' + m(fromAdv) + '</b> adjusted from the client’s advance goes back to the advance.' : '') +
+      (cns ? ' It also has ' + U.plural(cns, 'credit note') + '; for GST, a credit note is usually the right way to reverse an invoice that was already reported.' : '') + (work ? ' The work it billed shows again under Unbilled work.' : '') + '</p>';
+    let keep = false;
+    if (paid > 0.004) {
+      let choice = null;
+      const r = await Modal.open({ title: 'Cancel invoice ' + (inv.invoiceNo || '') + '?', tone: 'danger', icon: 'alert', cls: 'm-confirm',
+        body: info + '<p style="margin-top:10px"><b>' + m(paid) + '</b> has been received against it' + (cashPays.length > 1 ? ' (' + cashPays.length + ' payments)' : '') + '. What should happen to this money?</p>' +
+          '<div class="stack" style="gap:8px;margin-top:10px"><label class="opt-card"><input type="radio" name="keep" value="1" checked> <span><b>Keep it as ' + E(Bill.clientName(inv)) + '’s advance</b> <span class="chip ok">Recommended</span><br><span class="small muted">It stays in collections and the client ledger, under the same receipt number' + (cashPays.length > 1 ? 's' : '') + ', and can be set against another invoice.</span></span></label>' +
+          '<label class="opt-card"><input type="radio" name="keep" value="0"> <span><b>Leave it on the cancelled invoice</b><br><span class="small muted">It no longer counts in collections or the ledger — e.g. when the money was refunded.</span></span></label></div>' +
+          (tdsOn > 0.004 ? '<p class="small muted" style="margin-top:10px">TDS of ' + m(tdsOn) + ' deducted by the client stays recorded on this invoice.</p>' : ''),
+        foot: '<button type="button" class="btn" data-mact="cancel">Keep the invoice</button><button type="submit" class="btn danger">Cancel invoice</button>',
+        onSubmit: h => { choice = (h.el.querySelector('input[name="keep"]:checked') || {}).value; h.close('ok'); } });
+      if (r !== 'ok') return; keep = choice === '1';
+    } else if (!await Modal.confirm('Cancel invoice ' + (inv.invoiceNo || '') + '?', info, { ok: 'Cancel invoice', danger: true, cancel: 'Keep it' })) return;
+    Store.mutate('Cancel invoice', db => { const x = find(db, id);
+      let L = Bill.pays(x); if (fromAdv > 0.004) L = L.filter(p => !p.fromAdvance);
+      if (keep) { db.bill.advs = db.bill.advs || [];
+        L = L.map(p => { if (p.fromAdvance || !((+p.amount || 0) > 0.004)) return p;
+          db.bill.advs.push({ id: Bill.uid('V'), clientId: x.clientId, date: p.date, amount: r2(+p.amount), mode: p.mode || 'Other', reference: p.reference || '', remarks: 'Received against invoice ' + (x.invoiceNo || '') + ', which was cancelled' + (p.remarks ? ' — ' + p.remarks : ''), receiptNo: p.receiptNo || '', rseq: p.rseq, rfy: p.rfy, groupId: p.groupId || null, fromInvoice: x.id, createdAt: Date.now(), updatedAt: Date.now() });
+          return +p.tds > 0.004 ? Object.assign({}, p, { amount: 0, remarks: (p.remarks ? p.remarks + ' · ' : '') + 'cash moved to the client’s advance on cancelling' }) : null; }).filter(Boolean); }
+      x.payments = L; Bill.received(x);
+      x.status = 'Cancelled'; x.updatedAt = Date.now(); Log.add(db, { act: 'bill', cid: x.clientId, text: 'Invoice cancelled: ' + (x.invoiceNo || 'draft') + (keep ? ' — money received kept as the client’s advance' : '') }); });
+    if (!keep) return Toast.show('Invoice cancelled', { undo: true });
+    const other = Bill.outstanding().filter(i => i.clientId === inv.clientId && i.id !== id);
+    Toast.show('Invoice cancelled — ' + m(paid) + ' kept as the client’s advance', { undo: true });
+    if (other.length) adjustAll(inv.clientId);
   }
   async function restore(id) {
     const inv = Bill.inv(id); if (!inv) return;
@@ -10492,6 +10580,8 @@ const BillAct = (() => {
       (again.length ? '<p style="color:var(--bad);margin-top:8px"><b>Billed twice?</b> What this invoice billed is already on ' + again.map(i => '<b>' + E(Bill.noLabel(i)) + '</b>').join(', ') + '. Restoring it would charge the client again for the same work.</p>' : ''), { ok: again.length ? 'Restore anyway' : 'Restore', danger: !!again.length })) return;
     Store.mutate('Restore invoice', db => { const x = find(db, id); x.status = x.invoiceNo ? Bill.paidStatus(x) : 'Draft'; x.updatedAt = Date.now(); Log.add(db, { act: 'bill', cid: x.clientId, text: 'Invoice restored: ' + Bill.noLabel(x) }); });
     Toast.show('Invoice restored', { undo: true });
+    // money kept as an advance when it was cancelled (or any other advance) can go back against it
+    const now = Bill.inv(id); if (now && Bill.isBilled(now) && Bill.bal(now) > 0.004 && Bill.advBal(now.clientId) > 0.004) adjustAll(now.clientId);
   }
   async function del(id) {
     const inv = Bill.inv(id); if (!inv) return; if (inv.status !== 'Draft' && inv.status !== 'Cancelled') return Toast.err('An issued invoice cannot be deleted — cancel it instead.');
@@ -10774,6 +10864,35 @@ const Unbilled = {
     InvEd.seed = { clientId: cid, lines: items.map(Unbilled.line) }; Router.go('billing/new'); },
   async skip(wid) { const w = Store.wf(wid); if (!w) return; Store.mutate('Not billable', db => { const x = db.workflows.find(y => y.id === wid); x.noBill = true; x.updatedAt = U.stamp(); }); Toast.show('Marked not billable', { undo: true }); },
   unskip(wid) { Store.mutate('Billable again', db => { const x = db.workflows.find(y => y.id === wid); delete x.noBill; x.updatedAt = U.stamp(); }); Toast.show('Shows under Unbilled work again', { undo: true }); },
+  // one draft per client for unbilled work that has an agreed fee (work without a fee is left for you to price); returns the drafts made
+  drafts(items, label) { const groups = new Map(); items.forEach(x => { if (!groups.has(x.c.id)) groups.set(x.c.id, []); groups.get(x.c.id).push(x); });
+    const made = []; if (!groups.size) return made;
+    Store.mutate(label, db => { const set = db.bill.set, t = U.today();
+      groups.forEach((xs, cid) => { const c = db.clients.find(k => k.id === cid) || xs[0].c, snap = Bill.clientSnap(c);
+        const rec = { id: Bill.uid('I'), invoiceNo: null, invoiceDate: t, fy: U.fyOf(t), clientId: cid, clientSnapshot: snap, firmSnapshot: Bill.firmSnap(), lines: xs.map(Unbilled.line),
+          gstApplicable: !!set.gstApplicable, interState: Bill.interOf(snap.stateCode), paymentMode: 'Bank Transfer', paymentRef: '', status: 'Draft', payments: [], amountReceived: 0, notes: set.terms || '',
+          dueDate: +set.defaultDueDays > 0 ? U.addDays(t, +set.defaultDueDays) : null, auto: label === 'Monthly drafts' || undefined, createdAt: Date.now(), updatedAt: Date.now() };
+        Bill.recalc(rec); db.bill.invoices.push(rec); made.push(rec); });
+      if (label === 'Monthly drafts') set.autoDraftMonth = t.slice(0, 7);
+      Log.add(db, { act: 'bill', text: U.plural(made.length, 'draft invoice') + ' made for completed work with an agreed fee' + (label === 'Monthly drafts' ? ' (monthly)' : '') }); });
+    return made; },
+  // at the start of each month: work completed up to the end of last month, with an agreed fee, becomes drafts to check and issue (once a month; off in Billing settings)
+  async autoDraft() {
+    if (Store.mode === 'demo' || Store.readOnly || !Bill.admin()) return 0;
+    const set = Bill.db.set, ym = U.today().slice(0, 7); if (set.autoDraft === false || set.autoDraftMonth === ym) return 0;
+    const items = Unbilled.list().filter(x => x.fee > 0 && (x.d.wf.completedAt || '') < ym + '-01'); if (!items.length) return 0;
+    // the very first time, there may be a backlog — ask once
+    if (!set.autoDraftMonth) { const n = new Set(items.map(x => x.c.id)).size;
+      if (!await Modal.confirm('Draft invoices for completed work?', '<p>' + U.plural(items.length, 'piece') + ' of work completed before ' + U.fmt(ym + '-01') + ' has an agreed fee but is not billed yet. Make ' + U.plural(n, 'draft invoice') + ' (one per client) now, to check and issue?</p><p class="small muted" style="margin-top:8px">From now on this happens at the start of each month. Drafts use no invoice number until you issue them. You can turn this off in Billing settings › Invoice.</p>', { ok: 'Make drafts', cancel: 'Not this month' })) {
+        Store.mutate('Monthly drafts skipped', db => { db.bill.set.autoDraftMonth = ym; }); return 0; } }
+    const made = Unbilled.drafts(items, 'Monthly drafts');
+    if (made.length) { Toast.show(U.plural(made.length, 'draft invoice') + ' made for last month’s completed work — check and issue them under Billing › Drafts', { undo: true }); if (/^#\/billing/.test(location.hash)) UI.render(); }
+    return made.length; },
+  async billAll() { const items = Unbilled.list().filter(x => x.fee > 0); if (!items.length) return;
+    const n = new Set(items.map(x => x.c.id)).size, amt = Bill.r2(items.reduce((a, x) => a + x.fee, 0)), nf = Unbilled.list().length - items.length;
+    if (!await Modal.confirm('Make ' + U.plural(n, 'draft invoice') + '?', '<p>One draft per client for ' + U.plural(items.length, 'piece') + ' of completed work with an agreed fee — ' + Bill.money(amt) + ' before GST. Drafts use no invoice number until you issue them.' + (nf ? ' ' + U.plural(nf, 'piece') + ' without a fee ' + (nf === 1 ? 'stays' : 'stay') + ' here for you to price.' : '') + '</p>', { ok: 'Make drafts' })) return;
+    const made = Unbilled.drafts(items, 'Drafts from unbilled work'); BS.tab = 'draft';
+    Toast.show(U.plural(made.length, 'draft') + ' made — review and issue them', { undo: true }); Router.go('billing/invoices'); },
   page() {
     const all0 = Unbilled.list(); if (BS.unbClient && !all0.some(x => x.c.id === BS.unbClient)) BS.unbClient = '';
     const all = all0, from = Bill.db.set.unbilledFrom, cl = BS.unbClient, list = all.filter(x => !cl || x.c.id === cl), groups = new Map();
@@ -10781,7 +10900,9 @@ const Unbilled = {
     const withFee = all.filter(x => x.fee > 0), noFee = all.length - withFee.length, amt = Bill.r2(withFee.reduce((a, x) => a + x.fee, 0)), hidden = Store.db.workflows.filter(w => w.noBill && !w.deletedAt && w.completedAt && w.completedAt >= (from || '')).length;
     let h = BillUi.tabs('unbilled') + '<div class="row wrap" style="gap:8px;margin-bottom:12px"><select class="select sm" style="max-width:280px" data-in="unb-client" aria-label="Client"><option value="">All clients (' + new Set(all.map(x => x.c.id)).size + ')</option>' + [...new Map(all.map(x => [x.c.id, x.c.name]))].map(([id, nm]) => '<option value="' + id + '"' + (id === cl ? ' selected' : '') + '>' + E(nm) + '</option>').join('') + '</select>' +
       '<span class="small muted" style="flex:1">' + (from ? 'Work completed from ' + U.fmt(from) + ' (change in Billing settings)' : 'All completed work') + (hidden ? ' · <button class="link" data-act="unb-hidden">' + U.plural(hidden, 'piece') + ' marked not billable</button>' : '') + '</span><button class="btn sm" data-act="eng-new">' + ic('plus', 'sm') + 'Agreed fee</button></div>';
-    if (all.length) h += '<div class="sumbar" style="margin:0 0 12px"><span>Completed work to bill<b>' + all.length + '</b></span><span class="g">With an agreed fee<b>' + withFee.length + ' · ' + bm(amt) + '</b></span>' + (noFee ? '<span>No fee set<b>' + noFee + '</b></span>' : '') + '</div>';
+    if (all.length) h += '<div class="row wrap" style="gap:10px;align-items:center;margin:0 0 12px"><div class="sumbar" style="margin:0;flex:1;min-width:260px"><span>Completed work to bill<b>' + all.length + '</b></span><span class="g">With an agreed fee<b>' + withFee.length + ' · ' + bm(amt) + '</b></span>' + (noFee ? '<span>No fee set<b>' + noFee + '</b></span>' : '') + '</div>' +
+      (withFee.length && Bill.admin() ? '<button class="btn sm primary" data-act="unb-all" title="One draft invoice per client, for all completed work that has an agreed fee">' + ic('zap', 'sm') + 'Draft all with fees (' + new Set(withFee.map(x => x.c.id)).size + ')</button>' : '') + '</div>' +
+      (Bill.db.set.autoDraft !== false ? '<p class="small muted" style="margin:-4px 0 12px">' + ic('clock', 'sm') + ' At the start of each month, last month’s completed work with an agreed fee is drafted automatically — turn this off in Billing settings › Invoice.</p>' : '');
     if (!list.length) return h + '<div class="card">' + empty('check', all.length ? 'Nothing for this client' : 'All completed work is billed', 'Workflows you complete appear here until they are on an invoice. Save an agreed fee per compliance and the amount is filled in for you.', '<button class="btn" data-act="eng-new">' + ic('plus', 'sm') + 'Agreed fee</button>') + '</div>';
     h += '<section class="card bcard">' + [...groups].map(([cid, items]) => { const c = items[0].c, tot = Bill.r2(items.reduce((a, x) => a + x.fee, 0));
       return '<div class="uw-group"><div class="uw-head">' + avatar(c) + '<div style="flex:1;min-width:0"><div style="font-weight:650" class="nowrap">' + E(c.name) + '</div><div class="small muted">' + U.plural(items.length, 'completed work') + (tot ? ' · ' + bm(tot) : '') + (Bill.dueOf(c.id) > 0 ? ' · ' + bm(Bill.dueOf(c.id)) + ' unpaid' : '') + '</div></div><button class="btn sm primary" data-act="unb-bill" data-id="' + cid + '">' + ic('file', 'sm') + (items.length > 1 ? 'Invoice all ' + items.length : 'Invoice') + '</button></div>' +
@@ -11201,7 +11322,8 @@ const BillSet = {
   invoice() { const b = Bill.db.set, F = BillSet.fld;
     return BillSet.box('Invoice defaults', 'Used for new invoices; each invoice can still be changed before it is issued.',
       '<div class="form-grid">' + F('defaultGstRate', 'Default GST rate (%)', b.defaultGstRate, { opts: [0, 5, 12, 18, 28].map(x => [x, x + '%']) }) + F('defaultDueDays', 'Payment due in (days)', b.defaultDueDays, { num: true, hint: '0 = no due date; an invoice is overdue after its due date.' }) +
-      F('terms', 'Terms printed on invoices', b.terms, { area: true, rows: 4, full: true }) + F('unbilledFrom', 'Unbilled work — work completed from', b.unbilledFrom, { type: 'date', hint: 'Work completed before this date is treated as already billed (e.g. billed in your old books).' }) + '</div>'); },
+      F('terms', 'Terms printed on invoices', b.terms, { area: true, rows: 4, full: true }) + F('unbilledFrom', 'Unbilled work — work completed from', b.unbilledFrom, { type: 'date', hint: 'Work completed before this date is treated as already billed (e.g. billed in your old books).' }) +
+      '<label class="field full switch" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" name="autoDraft"' + (b.autoDraft !== false ? ' checked' : '') + '><span><b>Draft invoices every month</b> — at the start of each month, last month’s completed work that has an agreed fee becomes draft invoices (one per client), ready to check and issue. Nothing is numbered or sent until you issue it.</span></label></div>'); },
   reminders() { const b = Bill.db.set, F = BillSet.fld;
     return BillSet.box('Reminder messages', 'Fill-ins: {CLIENT} {INVOICE_NO} {DATE} {AMOUNT} {FIRM} {BANK}. A client with several unpaid invoices gets one message listing all of them.',
       '<div class="form-grid">' + F('waReminderTemplate', 'WhatsApp message', b.waReminderTemplate, { area: true, rows: 7, full: true }) + F('emailReminderSubject', 'Email subject', b.emailReminderSubject, { full: true }) + F('emailReminderBody', 'Email message', b.emailReminderBody, { area: true, rows: 9, full: true }) + '</div>' +
@@ -11229,7 +11351,7 @@ const BillSet = {
     if (sec === 'numbering') { Object.assign(o, { invoicePrefix: up('invoicePrefix') || 'INV', invoiceNumberFormat: v('invoiceNumberFormat') || '{PREFIX}/{FY}/{SEQ}', receiptPrefix: up('receiptPrefix') || 'RCPT', creditNotePrefix: up('creditNotePrefix') || 'CN' });
       if (!/\{SEQ\}/.test(o.invoiceNumberFormat)) err = 'The invoice number format needs {SEQ}';
       if (v('nextInv') != null) { next = Math.floor(+v('nextInv')); const fl = Bill.floor('inv', U.fyOf(U.today())); if (!(next >= 1)) err = err || 'Enter the next invoice number'; else if (next <= fl) err = err || 'Number ' + fl + ' is already used this year — the next number must be higher'; } }
-    if (sec === 'invoice') { Object.assign(o, { defaultGstRate: +v('defaultGstRate') || 0, defaultDueDays: Math.max(0, Math.floor(+v('defaultDueDays') || 0)), terms: v('terms'), unbilledFrom: v('unbilledFrom') }); if (o.unbilledFrom && !U.isDate(o.unbilledFrom)) err = 'Enter a valid date for Unbilled work'; }
+    if (sec === 'invoice') { Object.assign(o, { defaultGstRate: +v('defaultGstRate') || 0, defaultDueDays: Math.max(0, Math.floor(+v('defaultDueDays') || 0)), terms: v('terms'), unbilledFrom: v('unbilledFrom'), autoDraft: ch('autoDraft') }); if (o.unbilledFrom && !U.isDate(o.unbilledFrom)) err = 'Enter a valid date for Unbilled work'; }
     if (sec === 'reminders') Object.assign(o, { waReminderTemplate: v('waReminderTemplate') || BILL_WA, emailReminderSubject: v('emailReminderSubject') || BILL_SUBJ, emailReminderBody: v('emailReminderBody') || BILL_BODY });
     if (err) return Toast.err(err);
     const fy = U.fyOf(U.today());
@@ -11389,8 +11511,12 @@ async function boot() {
   if (Cloud.on) Toast.show('Signed in as ' + Cloud.me.name + (Cloud.staff ? ' (staff)' : ' (admin)'));
   // Day change: regenerate periods, refresh derived dates, show brief
   let day = U.today();
-  setInterval(() => { if (U.today() !== day) { day = U.today(); Gen.run({ silent: true }); rollFY(); UI.refresh(); Brief.maybe(); Backup.auto(); } }, 60000);
+  setInterval(() => { if (U.today() !== day) { day = U.today(); Gen.run({ silent: true }); rollFY(); UI.refresh(); Brief.maybe(); Backup.auto(); autoDraft(); } }, 60000);
   setTimeout(() => Backup.auto(), 3000); // daily automatic backup into the chosen folder
+  // first days of a month: last month's completed work with an agreed fee becomes draft invoices (once a month)
+  const autoDraft = (n = 0) => { if (Modal.stack.length && n < 60) return void setTimeout(() => autoDraft(n + 1), 20000); // wait until the morning brief / set-up is closed
+    Promise.resolve().then(() => Unbilled.autoDraft()).catch(e => console.warn('Monthly drafts', e)); };
+  setTimeout(autoDraft, 2500);
   UI.renderBanner();
   window.addEventListener('pagehide', () => { Store.flush().then(() => Tabs.bye()); });
   window.addEventListener('pageshow', ev => { if (ev.persisted && Tabs.role === 'closing') location.reload(); }); // back from the browser cache: claim a role afresh
